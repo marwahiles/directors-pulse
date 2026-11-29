@@ -169,6 +169,22 @@
   .staff{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted);margin-top:5px}
   .staff b{color:var(--ink);font-weight:600}
   .staff .open{color:var(--amber)}
+  .staff .na{color:#b7b1a5}
+  #printpack{background:#fff;padding:10px 0}
+  .pk-head h1{font-size:20px;margin:0}
+  .pk-head div{color:#666;font-size:12px;margin:2px 0 10px}
+  .pk-day{break-after:avoid-page;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #222;padding-bottom:3px;margin:16px 0 8px}
+  .pk-ev{border:1px solid #ccc;border-radius:8px;padding:10px 12px;margin-bottom:10px;break-inside:avoid-page}
+  .pk-title{font-size:15px} .pk-meta{font-size:12.5px;color:#555;margin-top:2px}
+  .pk-ev h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#777;margin:10px 0 4px;font-weight:600}
+  .pk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px;font-size:12.5px;margin:0}
+  .pk-grid div{display:flex;gap:6px;border-bottom:1px solid #eee;padding:2px 0} .pk-grid dt{color:#666;min-width:115px} .pk-grid dd{margin:0}
+  .pk-grid .open{color:var(--amber)} .na{color:#999}
+  .pk-menu{font-size:12.5px;columns:2;column-gap:20px}
+  .pk-menu-item{break-inside:avoid;margin-bottom:5px}
+  .pk-sub{font-size:11px;color:#777;font-style:italic;margin:4px 0;column-span:all}
+  .pk-flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+  .pnote{font-size:13px;background:#fbfaf7;border:1px solid var(--line);border-radius:7px;padding:5px 10px;margin-top:6px}
   .pm-day{margin-bottom:22px}
   .pm-day h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:600}
   .pm-day h2 span{text-transform:none;letter-spacing:0;font-weight:400}
@@ -194,6 +210,15 @@
     .wrap{padding:0;max-width:none}
     .pm,.ev{break-inside:avoid;border-color:#ccc}
     .pm-day{break-inside:auto}
+    body.print-prod .hdr-right,body.print-prod .kpis,body.print-prod .drill,body.print-prod .pastdue,body.print-prod .money,body.print-prod .detail,body.print-prod .more,body.print-prod .flag:not(.ops),body.print-prod .tog,body.print-prod .chip,body.print-prod #prodprint{display:none!important}
+    body.print-prod .filters{display:block!important;margin:0 0 8px}
+    body.print-prod .filters::before{content:attr(data-printnote);font-size:12px;color:#666}
+    body.print-prod .ev{grid-template-columns:80px 1fr;padding:8px 10px;border-left-color:#ccc}
+    body.print-prod .wkmoney,body.print-prod #range{display:none!important}
+    .pill,.flag,.staff .open{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body.print-pack #app > *:not(#printpack),body.print-pack #login{display:none!important}
+    body.print-pack #app{display:block!important;padding:0}
+    body.print-pack #printpack{display:block!important;padding:0}
     body.print-one header,body.print-one .kpis,body.print-one .drill,body.print-one .pastdue,body.print-one .week > h2,body.print-one .empty{display:none!important}
     body.print-one .ev:not(.printing),body.print-one .week:not(:has(.printing)){display:none!important}
     body.print-one .ev.printing{border:0;padding:0;grid-template-columns:90px 1fr 170px}
@@ -232,7 +257,7 @@
 <div id="app" class="wrap hidden">
   <header>
     <div>
-      <div class="tabs"><button class="tab on" data-v="next">Next 21 days</button><button class="tab" data-v="money">Money</button><button class="tab" data-v="menu">Menu</button><button class="tab" data-v="prod">Production</button></div>
+      <div class="tabs"><button class="tab on" data-v="next">Next 21 days</button><button class="tab" data-v="money">Money</button><button class="tab" data-v="menu">Menu</button></div>
       <div class="sub" id="range"></div>
     </div>
     <div class="hdr-right">
@@ -244,6 +269,7 @@
   </header>
 
   <div id="body"><div class="loading">Loading…</div></div>
+  <div id="printpack" class="hidden"></div>
 
   <footer>
     <span>Other tools:</span>
@@ -273,6 +299,7 @@
   let drill = null;
   let menuRange = 'r12';
   let openRolesOnly = false;
+  let lastList = [];
   const DETAILS = {};
 
   const $ = id => document.getElementById(id);
@@ -335,7 +362,6 @@
   function render(){
     if (view === 'money') return renderMoney();
     if (view === 'menu') return renderMenu();
-    if (view === 'prod') return renderProd();
     const s = DATA.summary;
     $('range').textContent = fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' +
       fmt(DATA.through, { month: 'short', day: 'numeric' }) + ' · definite and tentative events';
@@ -347,6 +373,7 @@
 
     let list = visibleAll.filter(e => group === 'all' || e.group === group);
     if (flaggedOnly) list = list.filter(e => level(e));
+    if (openRolesOnly) list = list.filter(e => e.staff && !e.pairedVenueId && (!e.staff.em || !e.staff.culinary));
     const q = $('q').value.trim().toLowerCase();
     let searchHits = null;
     if (q.length >= 2) {
@@ -378,7 +405,9 @@
       '<button class="chip' + (group === k ? ' on' : '') + '" data-g="' + k + '">' + label + '<span class="c">' + (counts[k] || 0) + '</span></button>').join('') +
       '<span class="spacer"></span>' +
       '<label class="tog"><input type="checkbox" id="flagged"' + (flaggedOnly ? ' checked' : '') + '> Flagged only</label>' +
+      '<label class="tog"><input type="checkbox" id="openroles"' + (openRolesOnly ? ' checked' : '') + '> No event manager or chef yet</label>' +
       (s.tastings ? '<label class="tog"><input type="checkbox" id="tastings"' + (showTastings ? ' checked' : '') + '> Tastings (' + s.tastings + ')</label>' : '') +
+      '<button class="ghost" id="prodprint">Print for production</button>' +
       '</div>';
 
     if (searchHits) {
@@ -386,9 +415,10 @@
         (searchHits.length ? searchHits.map(card).join('') : '<div class="empty">No upcoming event matches that.</div>') + '</section>';
       list = [];
     } else if (!list.length) html += '<div class="empty">Nothing here for this filter.</div>';
+    lastList = list;
     weeks(list).forEach(w => {
       html += '<section class="week"><h2>' + w.label + ' <span>· ' + w.items.length + ' event' + (w.items.length > 1 ? 's' : '') +
-        ', ' + moneyK(w.items.reduce((a, e) => a + (e.bucket === 'Tasting' ? 0 : e.total), 0)) + '</span></h2>' +
+        '<span class="wkmoney">, ' + moneyK(w.items.reduce((a, e) => a + (e.bucket === 'Tasting' ? 0 : e.total), 0)) + '</span></span></h2>' +
         w.items.map(card).join('') + '</section>';
     });
 
@@ -415,6 +445,8 @@
       setTimeout(done, 1500);   // Safari doesn't always fire afterprint
     }));
     const f = $('flagged'); if (f) f.addEventListener('change', () => { flaggedOnly = f.checked; render(); });
+    const orl = $('openroles'); if (orl) orl.addEventListener('change', () => { openRolesOnly = orl.checked; render(); });
+    const pp = $('prodprint'); if (pp) pp.addEventListener('click', () => printPack(pp));
     const t = $('tastings'); if (t) t.addEventListener('change', () => { showTastings = t.checked; render(); });
   }
 
@@ -660,7 +692,7 @@
     if (OPEN.has(e.id) && !DETAILS[e.id]) setTimeout(() => loadDetail(e.id), 0);
     const flags = e.flags.length ? '<div class="flags">' + e.flags
       .slice().sort((a, b) => rank(a.level) - rank(b.level))
-      .map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '';
+      .map(f => '<span class="flag ' + f.level + (isOpsFlag(f) ? ' ops' : '') + '">' + esc(f.text) + '</span>').join('') + '</div>' : '';
     return '<div class="ev ' + lv + (OPEN.has(e.id) ? ' open' : '') + '" data-id="' + esc(e.id) + '">' +
       '<div class="when"><div class="dow">' + fmt(e.date, { weekday: 'short' }) + '</div>' +
         '<div class="day">' + fmt(e.date, { month: 'short', day: 'numeric' }) + '</div>' +
@@ -743,75 +775,104 @@
   }
   const rank = l => l === 'red' ? 0 : l === 'amber' ? 1 : 2;
 
+  /* ---------------- Production printout ---------------- */
+  async function fetchDetail(id){
+    if (DETAILS[id] && !DETAILS[id].loading) return DETAILS[id];
+    try {
+      if (window.PULSE_DEMO_DETAIL) DETAILS[id] = window.PULSE_DEMO_DETAIL[id] || { error: 'not found' };
+      else {
+        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+        DETAILS[id] = await res.json().catch(() => ({ error: 'Could not load details' }));
+      }
+    } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
+    return DETAILS[id];
+  }
+  async function printPack(btn){
+    const evs = lastList.filter(e => !e.pairedVenueId);
+    if (!evs.length) return;
+    // legacy Jackson catering rows carry the menu for some venue events
+    const partners = {};
+    DATA.events.forEach(x => { if (x.pairedVenueId) (partners[x.pairedVenueId] = partners[x.pairedVenueId] || []).push(x); });
+    const ids = [];
+    evs.forEach(e => { ids.push(e.id); (partners[e.id] || []).forEach(x => ids.push(x.id)); });
+    btn.disabled = true;
+    for (let i = 0; i < ids.length; i += 6) {
+      btn.textContent = 'Preparing ' + Math.min(i + 6, ids.length) + ' of ' + ids.length + '…';
+      await Promise.all(ids.slice(i, i + 6).map(fetchDetail));
+    }
+    btn.textContent = 'Print for production'; btn.disabled = false;
+
+    const STAFF_KEYS = /^(event manager|culinary lead|sales on site|bar lead|load out cooler|coat check|final details sent|vendors confirmed|landlord approval|production notes)$/i;
+    const cell = v => !v ? '<b class="open">Open</b>' : NA(v) ? '<span class="na">' + esc(v) + '</span>' : esc(v);
+    const menuHtml = (text) => {
+      if (!text) return '';
+      return text.split(' | ').map(item => '<div class="pk-menu-item">' +
+        item.split(' · ').map(l => l.trim()).filter(Boolean).map((l, i) => i === 0 ? '<b>' + esc(l) + '</b>' : esc(l)).join('<br>') + '</div>').join('');
+    };
+    const bevHtml = d => (d.lines || []).filter(l => /beverage|bar/i.test(l[0] || '')).map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('');
+    const groupName = (GROUPS.find(g => g[0] === group) || [])[1];
+
+    let h = '<div class="pk-head"><h1>Production list</h1><div>' + fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' + fmt(DATA.through, { month: 'short', day: 'numeric' }) +
+      (group !== 'all' ? ' · ' + esc(groupName) : '') + ' · ' + evs.length + ' events · printed ' + new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
+      (DATA.dataPulledAt ? ' · Tripleseat data from ' + esc(DATA.dataPulledAt) : '') + '</div></div>';
+    let lastDay = '';
+    evs.forEach(e => {
+      const d0 = Object.assign({}, e, DETAILS[e.id] && !DETAILS[e.id].error ? DETAILS[e.id] : {});
+      if (e.date !== lastDay) { h += '<h2 class="pk-day">' + fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '</h2>'; lastDay = e.date; }
+      const S = e.staff || {};
+      const where = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket;
+      const count = (e.guests ? e.guests + ' expected' : '') + (e.guaranteed ? (e.guests ? ' · ' : '') + e.guaranteed + ' guaranteed' : '');
+      const staff = [['Event manager', S.em], ['Culinary', S.culinary], ['Sales on site', S.salesOnSite], ['Bar', S.bar], ['Load out cooler', S.cooler],
+        ['Coat check', e.coatCheck || ''], ['Final details sent', e.finalSent ? fmt(e.finalSent, { month: 'short', day: 'numeric' }) : ''],
+        ['Vendors confirmed', e.vendorsConfirmed || ''], ['Landlord approval', e.landlord || '']];
+      const OF = d0.opsFields || {};
+      const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k)).map(k => '<div><dt>' + esc(k) + '</dt><dd>' + esc(OF[k]) + '</dd></div>').join('');
+      let menu = menuHtml(d0.menuText);
+      (partners[e.id] || []).forEach(x => { const pd = DETAILS[x.id] || {}; if (pd.menuText) menu += '<div class="pk-sub">From the Jackson catering event</div>' + menuHtml(pd.menuText); });
+      const bev = bevHtml(d0);
+      const fl = (e.flags || []).filter(isOpsFlag);
+      h += '<section class="pk-ev">' +
+        '<div class="pk-title"><b>' + esc(e.start || '') + (e.end ? '–' + esc(e.end) : '') + '</b> &nbsp;' + esc(e.name) + '</div>' +
+        '<div class="pk-meta">' + esc(where) + (e.room ? ' · ' + esc(e.room) : '') + ' · ' + esc(e.manager || 'no sales manager') + (count ? ' · ' + count : '') + (e.status === 'TENTATIVE' ? ' · TENTATIVE' : '') + (e.eventType ? ' · ' + esc(e.eventType) : '') + '</div>' +
+        (e.address && /^Jackson/.test(e.bucket) ? '<div class="pk-meta">Deliver to: ' + esc(e.address) + '</div>' : '') +
+        (fl.length ? '<div class="pk-flags">' + fl.map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '') +
+        '<h3>Staffing</h3><dl class="pk-grid">' + staff.map(r => '<div><dt>' + r[0] + '</dt><dd>' + (r[0] === 'Event manager' || r[0] === 'Culinary' || r[0] === 'Sales on site' || r[0] === 'Bar' || r[0] === 'Load out cooler' ? cell(r[1]) : (esc(r[1]) || '<span class="na">not set</span>')) + '</dd></div>').join('') + '</dl>' +
+        (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
+        (opsRows ? '<h3>Ops</h3><dl class="pk-grid">' + opsRows + '</dl>' : '') +
+        '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>') +
+        (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '') +
+        (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') +
+        '</section>';
+    });
+    const pack = $('printpack');
+    pack.innerHTML = h;
+    document.body.classList.add('print-pack');
+    const done = () => { document.body.classList.remove('print-pack'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { window.print(); setTimeout(done, 1500); }, 50);
+  }
+
   /* ---------------- staffing ---------------- */
   const NA = v => /^(not needed|n\/a|none)$/i.test(String(v || '').trim());
+  const isOpsFlag = f => f.kind === 'ops' || /guaranteed count|final count/i.test(f.text);
   function staffLine(e){
     const S = e.staff;
-    if (!S || e.pairedVenueId) return '';
-    const bits = [['EM', S.em], ['Culinary', S.culinary], ['Bar', S.bar]].filter(x => x[1] && !NA(x[1]));
-    if (!bits.length) return '';
-    return '<div class="staff">' + bits.map(x => '<span>' + x[0] + ' <b>' + esc(x[1]) + '</b></span>').join('') + '</div>';
+    if (!S) return '';
+    if (e.pairedVenueId) return '<div class="staff"><span>Staffing is on the venue event</span></div>';
+    const v = (lbl, val, blankText) => '<span>' + lbl + ' ' + (!val ? '<b class="open">' + (blankText || 'Open') + '</b>'
+      : NA(val) ? '<span class="na">' + esc(val) + '</span>' : '<b>' + esc(val) + '</b>') + '</span>';
+    const tasting = e.bucket === 'Tasting';
+    let h = '<div class="staff">' + v('EM', S.em) + v('Culinary', S.culinary) +
+      (tasting ? '' : v('Sales', S.salesOnSite) + v('Bar', S.bar) + v('Cooler', S.cooler) + (e.coatCheck ? v('Coat check', e.coatCheck) : '')) +
+      (tasting ? '' : '<span>Final details ' + (e.finalSent ? '<b>' + fmt(e.finalSent, { month: 'short', day: 'numeric' }) + '</b>' : '<b class="open">not sent</b>') + '</span>') +
+      (/^(yes|true|checked)$/i.test(e.vendorsConfirmed) ? '<span>Vendors <b>confirmed</b></span>' : '') +
+      (e.landlord && !NA(e.landlord) ? v('Landlord', e.landlord) : '') + '</div>';
+    if (e.prodNotes) h += '<div class="pnote">' + esc(e.prodNotes) + '</div>';
+    return h;
   }
 
-  /* ---------------- Production meeting ---------------- */
-  function renderProd(){
-    if (!DATA.events.length || !DATA.events[0].hasOwnProperty('staff')) {
-      $('body').innerHTML = '<div class="empty">The Production view needs the updated API. Deploy the new PulseApi.gs as a new version.</div>'; return;
-    }
-    $('range').textContent = 'Production meeting · ' + fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' + fmt(DATA.through, { month: 'short', day: 'numeric' }) + ' · who is on each event';
-    $('pulled').textContent = DATA.dataPulledAt ? 'Tripleseat data from ' + DATA.dataPulledAt : '';
-    // one line per party: legacy Jackson catering rows fold into their venue event
-    const all = DATA.events.filter(e => !e.pairedVenueId);
-    const counts = { all: all.length };
-    all.forEach(e => { counts[e.group] = (counts[e.group] || 0) + 1; });
-    const roleList = e => [['Event manager', e.staff.em], ['Culinary', e.staff.culinary], ['Sales on site', e.staff.salesOnSite],
-                           ['Bar', e.staff.bar], ['Load out cooler', e.staff.cooler], ['Coat check', e.coatCheck]];
-    const hasOpen = e => roleList(e).slice(0, 2).some(r => !r[1]);
-    let list = all.filter(e => group === 'all' || e.group === group);
-    if (openRolesOnly) list = list.filter(hasOpen);
 
-    let h = '<div class="filters">' + GROUPS.map(([k, label]) =>
-      '<button class="chip' + (group === k ? ' on' : '') + '" data-g="' + k + '">' + label + '<span class="c">' + (counts[k] || 0) + '</span></button>').join('') +
-      '<span class="spacer"></span>' +
-      '<label class="tog"><input type="checkbox" id="openroles"' + (openRolesOnly ? ' checked' : '') + '> No event manager or culinary yet</label>' +
-      '<button class="ghost" id="printbtn">Print</button></div>' +
-      '<p class="pm-legend"><span style="color:var(--amber);font-weight:600">Open</span> = nobody assigned yet. Grey = not needed. Roles come from the Staffing fields on each Tripleseat event. ' +
-      'Final details are due to staffing 72 hours before each event.</p>';
 
-    const days = {};
-    list.forEach(e => { (days[e.date] = days[e.date] || []).push(e); });
-    const keys = Object.keys(days).sort();
-    if (!keys.length) h += '<div class="empty">Nothing here for this filter.</div>';
-    keys.forEach(day => {
-      const evs = days[day];
-      h += '<section class="pm-day"><h2>' + fmt(day, { weekday: 'long', month: 'short', day: 'numeric' }) + ' <span>· ' + evs.length + ' event' + (evs.length > 1 ? 's' : '') + '</span></h2>' +
-        evs.map(e => {
-          const where = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket === 'Jackson offsite' && e.address ? e.address : e.bucket;
-          const count = (e.guests ? e.guests + ' expected' : '') + (e.guaranteed ? (e.guests ? ' · ' : '') + e.guaranteed + ' guaranteed' : '');
-          const cell = v => !v ? '<dd class="open">Open</dd>' : NA(v) ? '<dd class="na">' + esc(v) + '</dd>' : '<dd>' + esc(v) + '</dd>';
-          const roles = '<dl class="roles">' + roleList(e).map(r => '<div><dt>' + r[0] + '</dt>' + (r[0] === 'Coat check' && !r[1] ? '<dd class="na">not set</dd>' : cell(r[1])) + '</div>').join('') +
-            '<div><dt>Final details sent</dt>' + (e.finalSent ? '<dd>' + fmt(e.finalSent, { month: 'short', day: 'numeric' }) + '</dd>' : '<dd class="open">Not yet</dd>') + '</div>' +
-            '<div><dt>Vendors confirmed</dt>' + (/^(yes|true|checked)$/i.test(e.vendorsConfirmed) ? '<dd>Yes</dd>' : '<dd class="na">' + (e.vendorsConfirmed || 'not set') + '</dd>') + '</div>' +
-            (e.landlord && !NA(e.landlord) ? '<div><dt>Landlord approval</dt><dd' + (/request/i.test(e.landlord) ? ' class="open"' : '') + '>' + esc(e.landlord) + '</dd></div>' : '') +
-            '</dl>';
-          const fl = e.flags.filter(f => f.kind === 'ops' || /guaranteed count|final count/i.test(f.text));   // staffing items only; money lives on the other tabs
-          const lv = fl.some(f => f.level === 'red') ? 'red' : fl.some(f => f.level === 'amber') ? 'amber' : '';
-          return '<div class="pm ' + lv + '">' +
-            '<div class="tm">' + esc(e.start || '') + (e.end ? '<span>to ' + esc(e.end) + '</span>' : '') + '</div>' +
-            '<div><div class="ttl"><a href="' + TS_EVENT(e.id) + '" target="_blank" rel="noopener">' + esc(e.name) + '</a></div>' +
-              '<div class="sub2"><span class="pill ' + e.group + '">' + esc(where) + '</span> ' + esc(e.manager) + (count ? ' · ' + count : '') + (e.status === 'TENTATIVE' ? ' · tentative' : '') + '</div>' +
-              roles + '</div>' +
-            (e.prodNotes ? '<div class="note">' + esc(e.prodNotes) + '</div>' : '') +
-            (fl.length ? '<div class="flags">' + fl.sort((a, b) => rank(a.level) - rank(b.level)).map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '') +
-            '</div>';
-        }).join('') + '</section>';
-    });
-
-    $('body').innerHTML = h;
-    document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { group = b.dataset.g; render(); }));
-    const o = $('openroles'); if (o) o.addEventListener('change', () => { openRolesOnly = o.checked; render(); });
-    const pb = $('printbtn'); if (pb) pb.addEventListener('click', () => window.print());
-  }
 
   if (sessionStorage.getItem(KEY) || window.PULSE_DEMO) {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); load(false);
