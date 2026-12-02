@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Director's Pulse</title>
+<style>
+  :root{
+    --bg:#f5f3ee; --card:#ffffff; --ink:#1c1b19; --muted:#6f6b63; --line:#e6e2d9;
+    --red:#b42318; --red-bg:#fdecea; --amber:#9a5b00; --amber-bg:#fff4dc; --info:#3d4f63; --info-bg:#eef2f6;
+    --green:#2f6b4f; --ast:#7a4e2d; --lt:#3f5b73; --jc:#5c6b3a;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  .hidden{display:none!important}
+
+  /* login */
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .login-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px;width:100%;max-width:360px}
+  .login-card h1{font-size:22px;margin:0 0 4px}
+  .login-card p{color:var(--muted);margin:0 0 20px;font-size:14px}
+  input[type=password]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fbfaf7}
+  button{font:inherit;cursor:pointer}
+  .btn{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:600;width:100%;margin-top:12px}
+  .err{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+
+  /* header */
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  header h1{font-size:26px;margin:0;letter-spacing:-.01em}
+  .tabs{display:flex;gap:18px}
+  .tab{background:none;border:0;padding:0 0 4px;font-size:24px;font-weight:650;letter-spacing:-.01em;color:#b7b1a5;border-bottom:3px solid transparent}
+  .tab.on{color:var(--ink);border-bottom-color:var(--ink)}
+  .sec{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:16px}
+  .sec h2{font-size:16px;margin:0 0 2px}
+  .sec .hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+  table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.t th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  table.t td{padding:7px 8px;border-bottom:1px solid #f0ece4;vertical-align:top}
+  table.t th.num,table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.t tr.sub td{background:#faf8f4;font-weight:600}
+  table.t a{text-decoration:none} table.t a:hover{text-decoration:underline}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mbar{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:8px}
+  .mbar div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted)}
+  .mbar i{display:block;width:100%;background:#c9b48f;border-radius:4px 4px 0 0;min-height:2px}
+  .mbar b{font-weight:600;color:var(--ink);font-size:11px;margin-bottom:3px}
+  .lim{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .lim > div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .lim .p{font-size:13px;color:var(--muted)} .lim .v{font-size:20px;font-weight:650} .lim .n{font-size:12.5px;color:var(--muted)}
+  @media (max-width:820px){ .two,.lim{grid-template-columns:1fr} .tab{font-size:20px} table.t .hide-m{display:none} }
+  .sub{color:var(--muted);font-size:14px;margin-top:2px}
+  .hdr-right{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+  #q{border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:14px;width:240px;background:#fff}
+  .ops{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:12px}
+  .ops pre{white-space:pre-wrap;font:13.5px/1.55 inherit;font-family:inherit;margin:0;max-height:460px;overflow:auto;background:#fbfaf7;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .ops mark{background:var(--amber-bg);color:inherit;padding:0 2px;border-radius:3px}
+  .docs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .docs a{font-size:12.5px;text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:4px 9px;background:#fff}
+  .docs a:hover{background:#faf8f4}
+  .docs a.main{font-weight:600}
+  .loadingd{grid-column:1/-1;color:var(--muted);font-size:13.5px;padding:6px 0}
+  @media (max-width:820px){ #q{width:100%} .hdr-right{flex-wrap:wrap} }
+  .ghost{background:transparent;border:1px solid var(--line);border-radius:9px;padding:7px 12px;color:var(--ink)}
+  .ghost:hover{background:#fff}
+
+  /* kpis */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .kpi .lbl{color:var(--muted);font-size:13px}
+  .kpi .val{font-size:28px;font-weight:650;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
+  .kpi .note{font-size:13px;color:var(--muted);margin-top:2px}
+  .kpi.alert .val{color:var(--red)}
+
+  /* past due */
+  .pastdue{background:var(--red-bg);border:1px solid #f3c7c2;border-radius:var(--radius);padding:12px 16px;margin-bottom:16px}
+  .pastdue summary{cursor:pointer;font-weight:600;color:var(--red);list-style:none}
+  .pastdue summary::-webkit-details-marker{display:none}
+  .pastdue summary::after{content:" ▾";font-weight:400}
+  .pd-row{display:grid;grid-template-columns:90px 1fr 140px 110px;gap:10px;padding:7px 0;border-top:1px solid #f3c7c2;font-size:14px}
+  .pd-row:first-of-type{margin-top:10px}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+
+  /* filters */
+  .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 18px}
+  .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;color:var(--ink)}
+  .chip .c{color:var(--muted);margin-left:4px}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip.on .c{color:#cfcac0}
+  .spacer{flex:1}
+  label.tog{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);cursor:pointer}
+
+  /* weeks + events */
+  .week{margin-bottom:22px}
+  .week h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:600}
+  .week h2 span{text-transform:none;letter-spacing:0;font-weight:400}
+  .ev{display:grid;grid-template-columns:86px 1fr 210px;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:8px;border-left:4px solid var(--line)}
+  .ev.red{border-left-color:var(--red)}
+  .ev.amber{border-left-color:#e0a530}
+  .when .dow{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .when .day{font-size:18px;font-weight:650}
+  .when .time{font-size:13px;color:var(--muted)}
+  .when .out{font-size:12px;color:var(--muted);margin-top:2px}
+  .name{font-weight:600;font-size:16px;text-decoration:none}
+  .name:hover{text-decoration:underline}
+  .meta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;color:var(--muted);font-size:13px;margin-top:4px}
+  .pill{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600;color:#fff}
+  .pill.astorian{background:var(--ast)} .pill.lt{background:var(--lt)} .pill.jackson-offsite{background:var(--jc)} .pill.jackson-other{background:#8a8f80}
+  .pill.st{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
+  .pill.st.TENTATIVE{border-color:#e0a530;color:var(--amber)}
+  .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .flag{font-size:12.5px;border-radius:6px;padding:2px 8px;font-weight:500}
+  .flag.red{background:var(--red-bg);color:var(--red)}
+  .flag.amber{background:var(--amber-bg);color:var(--amber)}
+  .flag.info{background:var(--info-bg);color:var(--info)}
+  .money{text-align:right;font-variant-numeric:tabular-nums}
+  .money .tot{font-weight:650;font-size:16px}
+  .bar{height:6px;background:#efebe3;border-radius:4px;margin:7px 0 5px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--green)}
+  .money .owed{font-size:13px;color:var(--muted)}
+  .money .owed b{color:var(--ink);font-weight:600}
+  .addr{font-size:12.5px;color:var(--muted);margin-top:3px}
+  .ev{cursor:pointer}
+  .ev:hover{border-color:#d6d0c4}
+  .ev.open{border-color:#cfc8ba;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+  .more{font-size:12px;color:var(--muted);margin-top:6px}
+  .detail{grid-column:1/-1;border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:22px;cursor:default}
+  .detail h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 8px;font-weight:600}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13.5px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  .pay{width:100%;border-collapse:collapse;font-size:13.5px}
+  .pay td{padding:4px 0;border-bottom:1px solid #f0ece4;vertical-align:top}
+  .pay td.num{text-align:right;white-space:nowrap;padding-left:10px}
+  .st-paid{color:var(--green)} .st-open{color:var(--ink)} .st-late{color:var(--red);font-weight:600}
+  .cat{font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px} .cat:first-of-type{margin-top:0}
+  .li{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:13.5px;padding:3px 0;border-bottom:1px solid #f0ece4}
+  .li .q{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+  .li .q b{color:var(--ink);font-weight:600}
+  .li .d{color:var(--red);font-size:12px}
+  .li.tbd{background:var(--amber-bg);border-radius:4px;padding:3px 6px}
+  .tslink{display:inline-block;margin-top:14px;font-size:13.5px;font-weight:600;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  .tslink:hover{background:#faf8f4}
+  @media (max-width:820px){ .detail{grid-template-columns:1fr} .kv{grid-template-columns:110px 1fr} }
+  .kpi.click{cursor:pointer;transition:border-color .15s}
+  .kpi.click:hover{border-color:#cfc8ba}
+  .kpi.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+  .kpi .more2{font-size:11.5px;color:#a39e93;margin-top:4px}
+  .drill{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin:-4px 0 16px}
+  .drill h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between}
+  .drill h2 button{background:none;border:0;color:var(--muted);font-size:13px}
+  table.t tr.rowlink{cursor:pointer} table.t tr.rowlink:hover td{background:#faf8f4}
+  .stack{display:flex;align-items:flex-end;gap:5px;height:150px;margin-top:10px}
+  .stack .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;align-items:stretch}
+  .stack .col i{display:block;width:100%}
+  .stack .col span{font-size:10.5px;color:var(--muted);text-align:center;margin-top:4px}
+  .stack .col b{font-size:10.5px;text-align:center;font-weight:600;margin-bottom:2px}
+  .stack .col.future span{color:#b7b1a5}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .rate{display:inline-block;height:6px;background:var(--green);border-radius:3px;vertical-align:middle;margin-right:6px}
+  .tag{font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap}
+  .tag.ok{background:#e8f2ec;color:var(--green)} .tag.todo{background:var(--amber-bg);color:var(--amber)} .tag.none{background:var(--info-bg);color:var(--info)}
+  .empty{background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);padding:28px;text-align:center;color:var(--muted)}
+
+  /* staffing + production meeting */
+  .staff{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted);margin-top:5px}
+  .staff b{color:var(--ink);font-weight:600}
+  .staff .open{color:var(--amber)}
+  .staff .na{color:#b7b1a5}
+  #printpack{background:#fff;padding:10px 0}
+  .pk-head h1{font-size:20px;margin:0}
+  .pk-head div{color:#666;font-size:12px;margin:2px 0 10px}
+  .pk-day{break-after:avoid-page;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #222;padding-bottom:3px;margin:16px 0 8px}
+  .pk-ev{border:1px solid #ccc;border-radius:8px;padding:10px 12px;margin-bottom:10px;break-inside:avoid-page}
+  .pk-title{font-size:15px} .pk-meta{font-size:12.5px;color:#555;margin-top:2px}
+  .pk-ev h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#777;margin:10px 0 4px;font-weight:600}
+  .pk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px;font-size:12.5px;margin:0}
+  .pk-grid div{display:flex;gap:6px;border-bottom:1px solid #eee;padding:2px 0} .pk-grid dt{color:#666;min-width:115px} .pk-grid dd{margin:0}
+  .pk-grid .open{color:var(--amber)} .na{color:#999}
+  .pk-menu{font-size:12.5px;columns:2;column-gap:20px}
+  .pk-menu-item{break-inside:avoid;margin-bottom:5px}
+  .pk-sub{font-size:11px;color:#777;font-style:italic;margin:4px 0;column-span:all}
+  .pk-flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+  .pnote{font-size:13px;background:#fbfaf7;border:1px solid var(--line);border-radius:7px;padding:5px 10px;margin-top:6px}
+  .pm-day{margin-bottom:22px}
+  .pm-day h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:600}
+  .pm-day h2 span{text-transform:none;letter-spacing:0;font-weight:400}
+  .pm{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:8px;border-left:4px solid var(--line);display:grid;grid-template-columns:110px 1fr;gap:4px 16px}
+  .pm.red{border-left-color:var(--red)} .pm.amber{border-left-color:#e0a530}
+  .pm .tm{font-weight:650;font-size:14px} .pm .tm span{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  .pm .ttl{font-weight:600;font-size:15px}
+  .pm .ttl a{text-decoration:none} .pm .ttl a:hover{text-decoration:underline}
+  .pm .sub2{color:var(--muted);font-size:13px;margin-top:1px}
+  .roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 18px;margin-top:8px;font-size:13.5px}
+  .roles div{display:flex;gap:8px} .roles dt{color:var(--muted);min-width:108px} .roles dd{margin:0;font-weight:500}
+  .roles dd.open{color:var(--amber);font-weight:600}
+  .roles dd.na{color:#b7b1a5;font-weight:400}
+  .pm .note{grid-column:2;font-size:13px;background:#fbfaf7;border:1px solid var(--line);border-radius:7px;padding:6px 10px;margin-top:6px}
+  .pm .flags{grid-column:2}
+  .opsf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 18px;font-size:13.5px}
+  .opsf div{display:flex;gap:8px;border-bottom:1px solid #f0ece4;padding:3px 0} .opsf dt{color:var(--muted);min-width:130px} .opsf dd{margin:0}
+  .pm-legend{font-size:12.5px;color:var(--muted);margin:-8px 0 16px}
+  @media (max-width:820px){ .pm{grid-template-columns:1fr} .pm .note,.pm .flags{grid-column:1} .roles,.opsf{grid-template-columns:1fr} }
+  @media print{
+    body{background:#fff;font-size:12px}
+    header .hdr-right,.tabs,footer,.filters,.pm-legend .noprint,#printbtn{display:none!important}
+    .wrap{padding:0;max-width:none}
+    .pm,.ev{break-inside:avoid;border-color:#ccc}
+    .pm-day{break-inside:auto}
+    body.print-prod .hdr-right,body.print-prod .kpis,body.print-prod .drill,body.print-prod .pastdue,body.print-prod .money,body.print-prod .detail,body.print-prod .more,body.print-prod .flag:not(.ops),body.print-prod .tog,body.print-prod .chip,body.print-prod #prodprint{display:none!important}
+    body.print-prod .filters{display:block!important;margin:0 0 8px}
+    body.print-prod .filters::before{content:attr(data-printnote);font-size:12px;color:#666}
+    body.print-prod .ev{grid-template-columns:80px 1fr;padding:8px 10px;border-left-color:#ccc}
+    body.print-prod .wkmoney,body.print-prod #range{display:none!important}
+    .pill,.flag,.staff .open{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body.print-pack #app > *:not(#printpack),body.print-pack #login{display:none!important}
+    body.print-pack #app{display:block!important;padding:0}
+    body.print-pack #printpack{display:block!important;padding:0}
+    body.print-one header,body.print-one .kpis,body.print-one .drill,body.print-one .pastdue,body.print-one .week > h2,body.print-one .empty{display:none!important}
+    body.print-one .ev:not(.printing),body.print-one .week:not(:has(.printing)){display:none!important}
+    body.print-one .ev.printing{border:0;padding:0;grid-template-columns:90px 1fr 170px}
+    body.print-one .detail{grid-template-columns:1fr 1fr;gap:16px}
+    body.print-one .docs,body.print-one .more,body.print-one .printev{display:none!important}
+    body.print-one .ops pre{max-height:none;overflow:visible}
+  }
+  .printev{display:inline-block;margin-top:10px;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:#fff;color:var(--ink)}
+  .printev:hover{background:#faf8f4}
+
+  footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px}
+  footer a{text-decoration:none} footer a:hover{text-decoration:underline}
+  .loading{color:var(--muted);padding:40px 0;text-align:center}
+
+  @media (max-width:820px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .ev{grid-template-columns:70px 1fr}
+    .money{grid-column:2;text-align:left}
+    .pd-row{grid-template-columns:70px 1fr 90px}
+    .pd-row .mgr{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <form class="login-card" id="loginForm">
+    <h1>Director's Pulse</h1>
+    <p>Lexington Union sales leadership</p>
+    <input type="password" id="pw" placeholder="Password" autocomplete="current-password" autofocus>
+    <button class="btn" type="submit">Open</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</div>
+
+<div id="app" class="wrap hidden">
+  <header>
+    <div>
+      <div class="tabs"><button class="tab on" data-v="next">Next 21 days</button><button class="tab" data-v="money">Money</button><button class="tab" data-v="menu">Menu</button></div>
+      <div class="sub" id="range"></div>
+    </div>
+    <div class="hdr-right">
+      <input id="q" type="search" placeholder="Find any upcoming event…" autocomplete="off">
+      <span id="pulled"></span>
+      <button class="ghost" id="refresh">Refresh</button>
+      <button class="ghost" id="logout">Lock</button>
+    </div>
+  </header>
+
+  <div id="body"><div class="loading">Loading…</div></div>
+  <div id="printpack" class="hidden"></div>
+
+  <footer>
+    <span>Other tools:</span>
+    <a href="https://salespipelineanalysis.netlify.app/" target="_blank" rel="noopener">Sales funnel</a>
+    <a href="https://astorianltaperitivosalessummary.netlify.app/" target="_blank" rel="noopener">Venue sales summary</a>
+    <a href="https://jacksonandcompany.netlify.app/" target="_blank" rel="noopener">Jackson &amp; Company</a>
+    <a href="https://jacksonmenuoptions.netlify.app/" target="_blank" rel="noopener">Menu Library</a>
+    <a href="https://jacksoncostworksheet.netlify.app/" target="_blank" rel="noopener">J&amp;C cost worksheet</a>
+    <a href="https://astorianltvenueestimator.netlify.app/" target="_blank" rel="noopener">Venue estimator</a>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const KEY = 'pulse_pw';
+  const TS_EVENT = id => 'https://theastorian.tripleseat.com/events/' + encodeURIComponent(id);
+  const GROUPS = [
+    ['all', 'All'],
+    ['astorian', 'The Astorian'],
+    ['lt', 'Le Tesserae'],
+    ['jackson-offsite', 'Jackson offsite'],
+    ['jackson-other', 'Jackson other'],
+  ];
+  let DATA = null, group = 'all', flaggedOnly = false, showTastings = false;
+  const OPEN = new Set();
+  let view = 'next';
+  let drill = null;
+  let menuRange = 'r12';
+  let openRolesOnly = false;
+  let lastList = [];
+  const DETAILS = {};
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = n => (n < 0 ? '-' : '') + '$' + Math.round(Math.abs(n || 0)).toLocaleString('en-US');
+  const moneyK = n => Math.abs(n) >= 1e6 ? '$' + (n / 1e6).toFixed(2).replace(/0$/, '') + 'M'
+    : Math.abs(n) >= 1000 ? '$' + (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'K' : money(n);
+  const d = iso => new Date(iso + 'T12:00:00');
+  const fmt = (iso, o) => d(iso).toLocaleDateString('en-US', o);
+  const level = ev => ev.flags.some(f => f.level === 'red') ? 'red' : ev.flags.some(f => f.level === 'amber') ? 'amber' : '';
+
+  async function load(fresh){
+    const pw = sessionStorage.getItem(KEY) || '';
+    if (window.PULSE_DEMO) { DATA = window.PULSE_DEMO; return render(); }
+    const res = await fetch('/.netlify/functions/pulse' + (fresh ? '?fresh=1' : ''), { headers: { 'x-pulse-password': pw } });
+    const body = await res.json().catch(() => ({ error: 'Unexpected response' }));
+    if (res.status === 401) { lock('Wrong password'); return false; }
+    if (!res.ok) { $('body').innerHTML = '<div class="empty">' + esc(body.error || 'Something went wrong') + '</div>'; return true; }
+    DATA = body; render(); return true;
+  }
+
+  function lock(msg){
+    sessionStorage.removeItem(KEY);
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('loginErr').textContent = msg || ''; $('pw').value = ''; $('pw').focus();
+  }
+
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    sessionStorage.setItem(KEY, $('pw').value);
+    $('loginErr').textContent = '';
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    await load(false);
+  });
+  $('refresh').addEventListener('click', async () => {
+    $('refresh').textContent = 'Refreshing…'; await load(true); $('refresh').textContent = 'Refresh';
+  });
+  $('logout').addEventListener('click', () => lock(''));
+  $('q').addEventListener('input', () => { if (DATA) { if (view !== 'next') { view = 'next'; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.v === 'next')); } render(); } });
+
+  async function loadDetail(id){
+    if (DETAILS[id]) return;
+    DETAILS[id] = { loading: true };
+    try {
+      if (window.PULSE_DEMO_DETAIL) DETAILS[id] = window.PULSE_DEMO_DETAIL[id] || { error: 'not found' };
+      else {
+        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+        DETAILS[id] = await res.json().catch(() => ({ error: 'Could not load details' }));
+      }
+    } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
+    render();
+  }
+
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+    view = b.dataset.v;
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+    if (DATA) render();
+  }));
+
+  function render(){
+    if (view === 'money') return renderMoney();
+    if (view === 'menu') return renderMenu();
+    const s = DATA.summary;
+    $('range').textContent = fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' +
+      fmt(DATA.through, { month: 'short', day: 'numeric' }) + ' · definite and tentative events';
+    $('pulled').textContent = DATA.dataPulledAt ? 'Tripleseat data from ' + DATA.dataPulledAt : '';
+
+    const visibleAll = DATA.events.filter(e => showTastings || e.bucket !== 'Tasting');
+    const counts = { all: visibleAll.length };
+    visibleAll.forEach(e => { counts[e.group] = (counts[e.group] || 0) + 1; });
+
+    let list = visibleAll.filter(e => group === 'all' || e.group === group);
+    if (flaggedOnly) list = list.filter(e => level(e));
+    if (openRolesOnly) list = list.filter(e => e.staff && !e.pairedVenueId && (!e.staff.em || !e.staff.culinary));
+    const q = $('q').value.trim().toLowerCase();
+    let searchHits = null;
+    if (q.length >= 2) {
+      const inNext = {}; DATA.events.forEach(e => { inNext[e.id] = e; });
+      searchHits = (DATA.search || []).filter(r => [r[1], r[6], r[8], r[9]].join(' ').toLowerCase().indexOf(q) >= 0)
+        .filter(r => group === 'all' || r[3] === group).slice(0, 40)
+        .map(r => inNext[r[0]] || { id: r[0], name: r[1], date: r[2], group: r[3], bucket: r[4], status: r[5], manager: r[6],
+          total: r[7], account: r[8], contact: r[9], flags: [], lite: true, daysOut: Math.round((d(r[2]) - d(DATA.today)) / 86400000) });
+    }
+
+    let html = '';
+    html += '<div class="kpis">' +
+      kpi('Events', s.events, byGroupNote(s.byGroup), false, 'events') +
+      kpi('Booked revenue', moneyK(s.revenue), 'definite + tentative', false, 'revenue') +
+      kpi('Still owed', moneyK(s.owed), s.overdue > 0 ? moneyK(s.overdue) + ' already overdue' : 'nothing overdue', false, 'owed') +
+      kpi('Need attention', s.red, s.amber + ' more to watch', s.red > 0, 'attention') +
+      '</div>' + drillHtml();
+
+    if (DATA.pastDue && DATA.pastDue.length) {
+      html += '<details class="pastdue"><summary>Already happened, still owes ' + money(s.pastDueTotal) +
+        ' (' + DATA.pastDue.length + ' event' + (DATA.pastDue.length > 1 ? 's' : '') + ', last 60 days)</summary>' +
+        DATA.pastDue.map(p => '<div class="pd-row"><span>' + fmt(p.date, { month: 'short', day: 'numeric' }) + '</span>' +
+          '<span><a class="name" style="font-size:14px" href="' + TS_EVENT(p.id) + '" target="_blank" rel="noopener">' + esc(p.name) + '</a> · ' + esc(p.bucket) + '</span>' +
+          '<span class="mgr">' + esc(p.manager) + '</span><span class="num">' + money(p.balance) + '</span></div>').join('') +
+        '</details>';
+    }
+
+    html += '<div class="filters">' + GROUPS.map(([k, label]) =>
+      '<button class="chip' + (group === k ? ' on' : '') + '" data-g="' + k + '">' + label + '<span class="c">' + (counts[k] || 0) + '</span></button>').join('') +
+      '<span class="spacer"></span>' +
+      '<label class="tog"><input type="checkbox" id="flagged"' + (flaggedOnly ? ' checked' : '') + '> Flagged only</label>' +
+      '<label class="tog"><input type="checkbox" id="openroles"' + (openRolesOnly ? ' checked' : '') + '> No event manager or chef yet</label>' +
+      (s.tastings ? '<label class="tog"><input type="checkbox" id="tastings"' + (showTastings ? ' checked' : '') + '> Tastings (' + s.tastings + ')</label>' : '') +
+      '<button class="ghost" id="prodprint">Print for production</button>' +
+      '</div>';
+
+    if (searchHits) {
+      html += '<section class="week"><h2>Search: "' + esc(q) + '" <span>· ' + searchHits.length + ' upcoming event' + (searchHits.length === 1 ? '' : 's') + (searchHits.length === 40 ? ' (first 40)' : '') + '</span></h2>' +
+        (searchHits.length ? searchHits.map(card).join('') : '<div class="empty">No upcoming event matches that.</div>') + '</section>';
+      list = [];
+    } else if (!list.length) html += '<div class="empty">Nothing here for this filter.</div>';
+    lastList = list;
+    weeks(list).forEach(w => {
+      html += '<section class="week"><h2>' + w.label + ' <span>· ' + w.items.length + ' event' + (w.items.length > 1 ? 's' : '') +
+        '<span class="wkmoney">, ' + moneyK(w.items.reduce((a, e) => a + (e.bucket === 'Tasting' ? 0 : e.total), 0)) + '</span></span></h2>' +
+        w.items.map(card).join('') + '</section>';
+    });
+
+    $('body').innerHTML = html;
+    document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { group = b.dataset.g; render(); }));
+    document.querySelectorAll('.kpi.click').forEach(k => k.addEventListener('click', () => { drill = drill === k.dataset.k ? null : k.dataset.k; render(); }));
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { drill = null; render(); }));
+    document.querySelectorAll('tr[data-open]').forEach(tr => tr.addEventListener('click', () => {
+      const id = tr.dataset.open; OPEN.add(id); drill = null; group = 'all'; flaggedOnly = false; render();
+      const el = document.querySelector('.ev[data-id="' + id + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    document.querySelectorAll('.ev').forEach(el => el.addEventListener('click', ev => {
+      if (ev.target.closest('.detail') || ev.target.closest('a')) return;
+      const id = el.dataset.id; OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); render();
+    }));
+    document.querySelectorAll('.printev').forEach(b => b.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const card = document.querySelector('.ev[data-id="' + b.dataset.pid + '"]');
+      if (!card) return;
+      card.classList.add('printing'); document.body.classList.add('print-one');
+      const done = () => { card.classList.remove('printing'); document.body.classList.remove('print-one'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 1500);   // Safari doesn't always fire afterprint
+    }));
+    const f = $('flagged'); if (f) f.addEventListener('change', () => { flaggedOnly = f.checked; render(); });
+    const orl = $('openroles'); if (orl) orl.addEventListener('change', () => { openRolesOnly = orl.checked; render(); });
+    const pp = $('prodprint'); if (pp) pp.addEventListener('click', () => printPack(pp));
+    const t = $('tastings'); if (t) t.addEventListener('change', () => { showTastings = t.checked; render(); });
+  }
+
+
+
+  /* ---------------- Menu tab ---------------- */
+  const STYLE_COLORS = { 'Classic buffet': '#c9b48f', 'Signature buffet': '#8a6d3b', 'Stations': '#3f5b73', 'Seated': '#2f6b4f',
+    "Hors d'oeuvre": '#9b7bb0', 'Breakfast / lunch': '#c98a5e', 'Drop-off': '#8a8f80', 'Other': '#cfcac0' };
+  function renderMenu(){
+    const M = DATA.menu;
+    if (!M) { $('body').innerHTML = '<div class="empty">Menu data needs the updated API.</div>'; return; }
+    if (!M.ranges) { $('body').innerHTML = '<div class="empty">Menu data needs the updated API. Deploy the new PulseApi.gs as a new version.</div>'; return; }
+    const g = group, R = menuRange;
+    const rangeLabel = (M.ranges.find(x => x[0] === R) || [])[1] || '';
+    $('range').textContent = 'What clients actually bought, from real menus on booked events · ' + rangeLabel;
+    $('pulled').textContent = DATA.dataPulledAt ? 'Tripleseat data from ' + DATA.dataPulledAt : '';
+    const S = (M.styles[R] || {})[g] || [];
+    const T = ((M.top[R] || {})[g] || []).map(a => ({ id: a[0], servings: a[1], events: a[2], last: a[3], next: a[4],
+      dish: (M.dishMeta[a[0]] || [])[0] || a[0], category: (M.dishMeta[a[0]] || [])[1] || '', cost: (M.dishMeta[a[0]] || [])[2] || null }));
+    const cov = M.coverage[R] || { events: 0, matched: 0 };
+    const food = S.reduce((a, x) => a + x.food, 0), evs = S.reduce((a, x) => a + x.events, 0);
+    const pipe = S.reduce((a, x) => a + x.pipeline, 0), pipeVal = S.reduce((a, x) => a + x.pipelineValue, 0);
+    const best = S.filter(x => x.quoted >= 10 && x.closeRate !== null && ['Drop-off', 'Breakfast / lunch', 'Other'].indexOf(x.style) < 0).sort((a, b) => b.closeRate - a.closeRate)[0];
+    const priced = T.filter(t => t.cost && t.cost.perServing > 0).length;
+    const biggest = S.slice().sort((a, b) => b.food - a.food)[0];
+
+    let h = '<div class="kpis">' +
+      kpi('Food sold', moneyK(food), evs + ' booked events with food') +
+      kpi('In the pipeline', pipe, pipe ? moneyK(pipeVal) + ' in tentative events' : 'nothing tentative') +
+      kpi('Best closing style', best ? best.style : '–', best ? best.closeRate + '% of ' + best.quoted + ' quoted' : 'not enough quotes in this range') +
+      kpi('Top dishes priced', priced + ' of ' + T.length, 'on Chef Adam\'s Food Cost Sheet', T.length && priced < T.length) +
+      '</div>';
+
+    h += '<div class="filters">' + M.ranges.map(([k, label]) =>
+      '<button class="chip rng' + (R === k ? ' on' : '') + '" data-r="' + k + '">' + esc(label) + '</button>').join('') + '</div>';
+    h += '<div class="filters" style="margin-top:-8px">' + GROUPS.map(([k, label]) =>
+      '<button class="chip grp' + (group === k ? ' on' : '') + '" data-g="' + k + '">' + label.replace('Jackson other', 'Jackson pickups & Hawthorne') + '</button>').join('') + '</div>';
+
+    const note = R === 'launch' ? ' Proposals sent in the last few weeks haven\'t had time to be lost yet (leads close at day 60), so close rates in this view run high for now.'
+      : R === 'ahead' ? ' Events still to come: many are tentative, so "In the pipeline" matters most here.' : '';
+    h += '<div class="sec"><h2>Service style</h2><p class="hint">Booked = definite or closed. In the pipeline = tentative (approved proposal, no contract and deposit yet). Close rate = booked ÷ (booked + lost). Venue catering written on Jackson before the switch counts toward its venue.' + note + '</p>' +
+      (S.length ? '<table class="t"><tr><th>Style</th><th class="num">Booked</th><th class="num">In the pipeline</th><th class="num hide-m">Guests</th><th class="num">Food sold</th><th class="num">Avg $ / guest</th><th class="num hide-m">Quoted</th><th>Close rate</th></tr>' +
+        S.map(x => '<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + (STYLE_COLORS[x.style] || '#ccc') + ';margin-right:7px"></i>' + esc(x.style) + '</td>' +
+          '<td class="num">' + x.events + '</td><td class="num">' + (x.pipeline ? x.pipeline + ' <span style="color:var(--muted);font-size:12px">(' + moneyK(x.pipelineValue) + ')</span>' : '') + '</td>' +
+          '<td class="num hide-m">' + x.guests.toLocaleString('en-US') + '</td><td class="num">' + money(x.food) + '</td>' +
+          '<td class="num">' + (x.avgPP ? money(x.avgPP) : '') + '</td><td class="num hide-m">' + x.quoted + '</td>' +
+          '<td>' + (x.closeRate === null ? '' : '<span class="rate" style="width:' + Math.round(x.closeRate / 100 * 70) + 'px"></span>' + x.closeRate + '%') + '</td></tr>').join('') + '</table>'
+        : '<div style="color:var(--muted)">No events with food for this range and location.</div>');
+
+    // by month stacked bars (always 12 months back, 6 ahead)
+    const BM = M.byMonth[g] || [];
+    const tot = m => M.styleOrder.reduce((a, st) => a + (m[st] || 0), 0);
+    const maxM = Math.max.apply(null, BM.map(tot).concat([1]));
+    const thisMonth = DATA.today.slice(0, 7);
+    const mon = ym => { const [y, mo] = ym.split('-'); return new Date(+y, +mo - 1, 1).toLocaleDateString('en-US', { month: 'short' }) + (mo === '01' ? " '" + y.slice(2) : ''); };
+    h += '<h3 style="font-size:13px;color:var(--muted);margin:18px 0 0;font-weight:600">Booked events by month and style, 12 months back and 6 ahead (lighter months are still to come)</h3><div class="stack">' +
+      BM.map(m => '<div class="col' + (m.month > thisMonth ? ' future' : '') + '" title="' + esc(M.styleOrder.filter(st => m[st]).map(st => st + ': ' + m[st]).join(', ')) + '"><b>' + (tot(m) || '') + '</b>' +
+        M.styleOrder.slice().reverse().filter(st => m[st]).map(st => '<i style="height:' + (m[st] / maxM * 120) + 'px;background:' + STYLE_COLORS[st] + (m.month > thisMonth ? ';opacity:.55' : '') + '"></i>').join('') +
+        '<span>' + mon(m.month) + '</span></div>').join('') + '</div>' +
+      '<div class="legend">' + M.styleOrder.filter(st => BM.some(m => m[st])).map(st => '<span><i style="background:' + STYLE_COLORS[st] + '"></i>' + esc(st) + '</span>').join('') + '</div></div>';
+
+    // top 30 dishes
+    const sd = iso => iso ? fmt(iso, { month: 'short', day: 'numeric' }) : '';
+    h += '<div class="sec"><h2>Top 30 dishes by servings</h2><p class="hint">Servings = guest count (guaranteed when set) added up across every definite or closed event the dish was on, in the range above. ' +
+      cov.matched + ' of ' + cov.events + ' events with food matched at least one dish. Pricing status comes from <a href="' + esc(M.costSheetUrl) + '" target="_blank" rel="noopener">Chef Adam\'s Food Cost Sheet</a>; dishes not priced yet are his to-do list.</p>' +
+      (T.length ? '<table class="t"><tr><th class="num">#</th><th>Dish</th><th class="hide-m">Category</th><th class="num">Servings</th><th class="num">Events</th><th class="hide-m">Last served</th><th class="hide-m">Next booked</th><th>Priced?</th></tr>' +
+        T.map((t, i) => '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(t.dish) + '</td><td class="hide-m">' + esc(t.category) + '</td><td class="num">' + t.servings.toLocaleString('en-US') + '</td><td class="num">' + t.events + '</td>' +
+          '<td class="hide-m">' + sd(t.last) + '</td><td class="hide-m">' + sd(t.next) + '</td><td>' +
+          (t.cost ? (t.cost.perServing > 0 ? '<span class="tag ok">' + money2(t.cost.perServing) + ' / serving</span>' : '<span class="tag todo">Not priced yet</span>')
+                  : '<span class="tag none">Not on cost sheet</span>') + '</td></tr>').join('') + '</table>'
+        : '<div style="color:var(--muted)">No dishes matched for this range and location.</div>') + '</div>';
+
+    const N = M.notOnList || [];
+    if (g === 'all' && R === 'r12' && N.length) h += '<div class="sec"><h2>Selling, but not on the dish list yet</h2><p class="hint">Items on sold menus (2+ events, last 12 months) that match no dish in the Dish Map tab. Add a row there to start tracking one.</p>' +
+      '<table class="t"><tr><th>Menu item as written</th><th class="num">Events</th><th class="num">Servings</th><th class="hide-m">Last on a menu</th></tr>' +
+      N.map(x => '<tr><td>' + esc(x.item) + '</td><td class="num">' + x.events + '</td><td class="num">' + x.servings.toLocaleString('en-US') + '</td><td class="hide-m">' + sd(x.last) + '</td></tr>').join('') + '</table></div>';
+
+    $('body').innerHTML = h;
+    document.querySelectorAll('.chip.grp').forEach(b => b.addEventListener('click', () => { group = b.dataset.g; render(); }));
+    document.querySelectorAll('.chip.rng').forEach(b => b.addEventListener('click', () => { menuRange = b.dataset.r; render(); }));
+  }
+  const money2 = n => '$' + Number(n).toFixed(2);
+
+  /* ---------------- Money tab ---------------- */
+  function renderMoney(){
+    const m = DATA.money;
+    if (!m) { $('body').innerHTML = '<div class="empty">Money data needs the updated API.</div>'; return; }
+    $('range').textContent = 'Balances, deposits and discounts across all booked events';
+    $('pulled').textContent = DATA.dataPulledAt ? 'Tripleseat data from ' + DATA.dataPulledAt : '';
+    const inG = r => group === 'all' || r.group === group;
+    const sd = iso => iso ? fmt(iso, { month: 'short', day: 'numeric' }) : '';
+    const sdy = iso => iso ? fmt(iso, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    const link = r => '<a href="' + TS_EVENT(r.id) + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>';
+    const loc = r => '<span class="pill ' + r.group + '">' + esc(r.bucket === 'Jackson → venue' ? 'Jackson → venue' : r.bucket) + '</span>';
+    const all = [].concat(m.overdue, m.dueSoon, m.noDeposit, DATA.pastDue);
+    const counts = { all: 0 };
+    GROUPS.forEach(([k]) => { if (k !== 'all') counts[k] = all.filter(r => r.group === k).length; });
+    counts.all = all.length;
+
+    let h = '<div class="kpis">' +
+      kpi('Due next 30 days', moneyK(m.dueNext30), moneyK(m.dueNext60) + ' over 60 days') +
+      kpi('Overdue now', moneyK(m.overdueTotal), m.overdue.length + ' payment' + (m.overdue.length === 1 ? '' : 's') + ' on upcoming events', m.overdueTotal > 0) +
+      kpi('Tentative, nothing paid', moneyK(m.noDepositTotal), m.noDeposit.length + ' event' + (m.noDeposit.length === 1 ? '' : 's') + ' with no deposit') +
+      kpi('Already happened, still owes', moneyK(m.pastDueTotal), DATA.pastDue.length + ' events, last 60 days', m.pastDueTotal > 0) +
+      '</div>';
+
+    h += '<div class="filters">' + GROUPS.map(([k, label]) =>
+      '<button class="chip' + (group === k ? ' on' : '') + '" data-g="' + k + '">' + label + '</button>').join('') + '</div>';
+
+    // overdue
+    const od = m.overdue.filter(inG);
+    h += '<div class="sec"><h2>Overdue on upcoming events</h2><p class="hint">Scheduled payments past their due date. Never more than what the client still owes.</p>' +
+      (od.length ? '<table class="t"><tr><th>Event</th><th class="hide-m">Where</th><th class="hide-m">Manager</th><th>Payment</th><th>Was due</th><th class="num">Amount</th></tr>' +
+        od.map(r => '<tr><td>' + link(r) + '<br><span style="color:var(--muted);font-size:12px">' + sdy(r.date) + (r.status === 'TENTATIVE' ? ' · tentative' : '') + '</span></td><td class="hide-m">' + loc(r) + '</td><td class="hide-m">' + esc(r.manager) + '</td><td>' + esc(r.label) + '</td><td>' + sd(r.due) + '</td><td class="num">' + money(r.amount) + '</td></tr>').join('') +
+        '<tr class="sub"><td colspan="5">Total</td><td class="num">' + money(od.reduce((a, r) => a + r.amount, 0)) + '</td></tr></table>'
+        : '<div style="color:var(--muted)">Nothing overdue.</div>') + '</div>';
+
+    // coming due, grouped by week
+    const ds = m.dueSoon.filter(inG);
+    let rows = '', wk = '', wsum = 0;
+    const flush = () => { if (wk) rows += '<tr class="sub"><td colspan="5">' + wk + '</td><td class="num">' + money(wsum) + '</td></tr>'; };
+    ds.forEach(r => {
+      const d0 = d(r.due); d0.setDate(d0.getDate() - d0.getDay());
+      const label = 'Week of ' + d0.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      if (label !== wk) { flush(); wk = label; wsum = 0; }
+      wsum += r.amount;
+      rows += '<tr><td>' + sd(r.due) + '</td><td>' + link(r) + '<br><span style="color:var(--muted);font-size:12px">event ' + sdy(r.date) + (r.status === 'TENTATIVE' ? ' · tentative' : '') + '</span></td><td class="hide-m">' + loc(r) + '</td><td class="hide-m">' + esc(r.manager) + '</td><td>' + esc(r.label) + '</td><td class="num">' + money(r.amount) + '</td></tr>';
+    });
+    flush();
+    h += '<div class="sec"><h2>Coming due, next 60 days</h2><p class="hint">Open payments on the Tripleseat schedule, with a subtotal for each week.</p>' +
+      (ds.length ? '<table class="t"><tr><th>Due</th><th>Event</th><th class="hide-m">Where</th><th class="hide-m">Manager</th><th>Payment</th><th class="num">Amount</th></tr>' + rows + '</table>'
+        : '<div style="color:var(--muted)">Nothing scheduled.</div>') + '</div>';
+
+    // tentative, no deposit + past due side by side
+    const nd = m.noDeposit.filter(inG);
+    const pd = DATA.pastDue.filter(inG);
+    h += '<div class="two"><div class="sec"><h2>Tentative, nothing paid</h2><p class="hint">Proposal approved but no deposit yet, so the date isn\'t really held.</p>' +
+      (nd.length ? '<table class="t"><tr><th>Event</th><th class="num">Total</th><th class="num">Days tentative</th></tr>' +
+        nd.map(r => '<tr><td>' + link(r) + '<br><span style="color:var(--muted);font-size:12px">' + sdy(r.date) + ' · ' + esc(r.manager) + '</span></td><td class="num">' + money(r.total) + '</td><td class="num">' + (r.daysTentative === '' ? '' : r.daysTentative) + '</td></tr>').join('') + '</table>'
+        : '<div style="color:var(--muted)">None.</div>') + '</div>' +
+      '<div class="sec"><h2>Already happened, still owes</h2><p class="hint">Events in the last 60 days with a balance left.</p>' +
+      (pd.length ? '<table class="t"><tr><th>Event</th><th class="num">Owes</th></tr>' +
+        pd.map(r => '<tr><td>' + link(r) + '<br><span style="color:var(--muted);font-size:12px">' + sdy(r.date) + ' · ' + esc(r.manager) + ' · ' + r.daysAgo + ' days ago</span></td><td class="num">' + money(r.balance) + '</td></tr>').join('') + '</table>'
+        : '<div style="color:var(--muted)">None.</div>') + '</div></div>';
+
+    // discounts
+    const D = m.discounts;
+    const mon = ym => { const [y, mo] = ym.split('-'); return new Date(+y, +mo - 1, 1).toLocaleDateString('en-US', { month: 'short' }) + (mo === '01' ? " '" + y.slice(2) : ''); };
+    const maxM = Math.max.apply(null, D.byMonth.map(x => x.discount).concat([1]));
+    const pctOf = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
+    h += '<div class="sec"><h2>Discounts</h2><p class="hint">' + D.discounted + ' of ' + D.events + ' booked events (' + pctOf(D.discounted, D.events) + ') had a discount line, ' +
+      money(D.total) + ' in total. Typical discount ' + D.medianPct + '%. Events dated ' + sdy(D.from) + ' to ' + sdy(D.to) + '. Price cuts made without a discount line don\'t show here.</p>' +
+      '<div class="lim">' + D.over.map(o => '<div><div class="p">If the limit were ' + o.pct + '%</div><div class="v">' + o.events + ' events</div><div class="n">would have needed you, ' + moneyK(o.amount) + ' in discounts</div></div>').join('') + '</div>' +
+      '<h3 style="font-size:13px;color:var(--muted);margin:18px 0 0;font-weight:600">Discounts by month sold</h3>' +
+      '<div class="mbar">' + D.byMonth.map(x => '<div><b>' + (x.discount ? moneyK(x.discount) : '') + '</b><i style="height:' + Math.round(x.discount / maxM * 85) + '%"></i>' + mon(x.key) + '</div>').join('') + '</div>' +
+      '<div class="two" style="margin-top:18px"><div><table class="t"><tr><th>Manager</th><th class="num">Discounted</th><th class="num">Total</th><th class="num">Typical</th><th class="num">Largest</th></tr>' +
+        D.byManager.map(x => '<tr><td>' + esc(x.key) + '</td><td class="num">' + x.discounted + ' of ' + x.events + '</td><td class="num">' + money(x.discount) + '</td><td class="num">' + x.medianPct + '%</td><td class="num">' + x.maxPct + '%</td></tr>').join('') + '</table></div>' +
+      '<div><table class="t"><tr><th>Location</th><th class="num">Discounted</th><th class="num">Total</th><th class="num">% of revenue</th></tr>' +
+        D.byLocation.map(x => '<tr><td>' + esc(x.key) + '</td><td class="num">' + x.discounted + ' of ' + x.events + '</td><td class="num">' + money(x.discount) + '</td><td class="num">' + (x.revenue ? (x.discount / x.revenue * 100).toFixed(1) + '%' : '') + '</td></tr>').join('') + '</table></div></div>' +
+      '<h3 style="font-size:13px;color:var(--muted);margin:18px 0 6px;font-weight:600">Largest discounts</h3>' +
+      '<table class="t"><tr><th>Event</th><th class="hide-m">Manager</th><th class="hide-m">What was discounted</th><th class="num">Discount</th><th class="num">%</th></tr>' +
+        D.top.map(r => '<tr><td>' + link(r) + '<br><span style="color:var(--muted);font-size:12px">' + sdy(r.date) + ' · ' + esc(r.bucket) + ' · ' + r.status.toLowerCase() + '</span></td><td class="hide-m">' + esc(r.manager) + '</td><td class="hide-m" style="font-size:12.5px;color:var(--muted)">' + esc(r.lines) + '</td><td class="num">' + money(r.discount) + '</td><td class="num">' + r.discountPct + '%</td></tr>').join('') + '</table></div>';
+
+    if (m.scheduleCleanup) h += '<p class="hint" style="color:var(--muted);font-size:13px">' + m.scheduleCleanup + ' upcoming events have a payment schedule in Tripleseat that doesn\'t match what\'s been paid. Worth a cleanup pass.</p>';
+
+    $('body').innerHTML = h;
+    document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { group = b.dataset.g; render(); }));
+  }
+
+  function kpi(lbl, val, note, alert, key){
+    return '<div class="kpi' + (alert ? ' alert' : '') + (key ? ' click' : '') + (key && drill === key ? ' on' : '') + '"' + (key ? ' data-k="' + key + '"' : '') + '>' +
+      '<div class="lbl">' + lbl + '</div><div class="val">' + val + '</div><div class="note">' + esc(note) + '</div>' +
+      (key ? '<div class="more2">' + (drill === key ? 'Click to close' : 'Click for the list') + '</div>' : '') + '</div>';
+  }
+
+  // The list behind a KPI on the Next 21 days view
+  function drillHtml(){
+    if (!drill) return '';
+    const ev = DATA.events.filter(e => e.bucket !== 'Tasting');
+    const sd = iso => fmt(iso, { weekday: 'short', month: 'short', day: 'numeric' });
+    const row = (e, right) => '<tr class="rowlink" data-open="' + esc(e.id) + '"><td>' + sd(e.date) + '</td><td><b style="font-weight:600">' + esc(e.name) + '</b><br><span style="color:var(--muted);font-size:12px">' +
+      esc(e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket) + ' · ' + esc(e.manager) + (e.status === 'TENTATIVE' ? ' · tentative' : '') + '</span></td>' + right + '</tr>';
+    let title = '', head = '', body = '', foot = '';
+    if (drill === 'events') {
+      title = 'All ' + ev.length + ' events, by date';
+      head = '<th>Date</th><th>Event</th><th class="num">Guests</th><th class="num">Total</th>';
+      body = ev.map(e => row(e, '<td class="num">' + (e.guests || '') + (e.guaranteed ? ' (' + e.guaranteed + ' gtd)' : '') + '</td><td class="num">' + money(e.total) + '</td>')).join('');
+    } else if (drill === 'revenue') {
+      const L = ev.slice().sort((a, b) => b.total - a.total);
+      title = 'Booked revenue, biggest first';
+      head = '<th>Date</th><th>Event</th><th class="num">Total</th><th class="num">Share</th>';
+      const tot = L.reduce((a, e) => a + e.total, 0) || 1;
+      body = L.map(e => row(e, '<td class="num">' + money(e.total) + '</td><td class="num">' + Math.round(e.total / tot * 100) + '%</td>')).join('');
+      foot = '<tr class="sub"><td colspan="2">Total</td><td class="num">' + money(tot) + '</td><td></td></tr>';
+    } else if (drill === 'owed') {
+      const L = ev.filter(e => e.balance > 0.5).sort((a, b) => b.balance - a.balance);
+      title = L.length + ' events still owe money, biggest first';
+      head = '<th>Date</th><th>Event</th><th class="num">Owed</th><th>Next payment</th>';
+      body = L.map(e => row(e, '<td class="num">' + money(e.balance) + (e.overdue > 0.5 ? '<br><span style="color:var(--red);font-size:12px">' + money(e.overdue) + ' overdue</span>' : '') + '</td><td>' +
+        (e.nextDue ? fmt(e.nextDue, { month: 'short', day: 'numeric' }) + (e.nextAmount ? ', ' + money(e.nextAmount) : '') : '<span style="color:var(--muted)">none scheduled</span>') + '</td>')).join('');
+      foot = '<tr class="sub"><td colspan="2">Total</td><td class="num">' + money(L.reduce((a, e) => a + e.balance, 0)) + '</td><td></td></tr>';
+    } else if (drill === 'attention') {
+      const L = ev.filter(e => level(e)).sort((a, b) => rank(level(a)) - rank(level(b)) || a.date.localeCompare(b.date));
+      title = 'Flagged events, red first';
+      head = '<th>Date</th><th>Event</th><th>Flags</th>';
+      body = L.map(e => row(e, '<td><div class="flags" style="margin:0">' + e.flags.filter(f => f.level !== 'info').map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div></td>')).join('');
+    }
+    return '<div class="drill"><h2><span>' + title + '</span><button data-close="1">Close ✕</button></h2>' +
+      (body ? '<table class="t"><tr>' + head + '</tr>' + body + foot + '</table>' : '<div style="color:var(--muted)">Nothing here.</div>') +
+      '<p class="hint" style="margin:8px 0 0;color:var(--muted);font-size:12.5px">Click a row to open that event below.</p></div>';
+  }
+  function byGroupNote(g){
+    const parts = [];
+    if (g.astorian) parts.push(g.astorian + ' Astorian');
+    if (g.lt) parts.push(g.lt + ' LT');
+    const j = (g['jackson-offsite'] || 0) + (g['jackson-other'] || 0);
+    if (j) parts.push(j + ' Jackson');
+    return parts.join(' · ');
+  }
+
+  function weeks(list){
+    const out = [], today = d(DATA.today);
+    const startOfWeek = dt => { const x = new Date(dt); x.setDate(x.getDate() - x.getDay()); x.setHours(12,0,0,0); return x; };
+    const w0 = startOfWeek(today).getTime();
+    list.forEach(e => {
+      const ws = startOfWeek(d(e.date));
+      const idx = Math.round((ws.getTime() - w0) / (7 * 86400000));
+      const label = idx === 0 ? 'This week' : idx === 1 ? 'Next week' :
+        'Week of ' + ws.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      let w = out.find(x => x.label === label);
+      if (!w) { w = { label, items: [] }; out.push(w); }
+      w.items.push(e);
+    });
+    return out;
+  }
+
+  function card(e){
+    const lv = level(e);
+    const paidPct = e.total > 0 ? Math.max(0, Math.min(100, e.paid / e.total * 100)) : 0;
+    const groupLabel = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket;
+    const guests = e.guests ? e.guests + ' guests' + (e.guaranteed ? ' · ' + e.guaranteed + ' guaranteed' : '') : '';
+    const out = e.daysOut === 0 ? 'today' : e.daysOut === 1 ? 'tomorrow' : 'in ' + e.daysOut + ' days';
+    if (OPEN.has(e.id) && !DETAILS[e.id]) setTimeout(() => loadDetail(e.id), 0);
+    const flags = e.flags.length ? '<div class="flags">' + e.flags
+      .slice().sort((a, b) => rank(a.level) - rank(b.level))
+      .map(f => '<span class="flag ' + f.level + (isOpsFlag(f) ? ' ops' : '') + '">' + esc(f.text) + '</span>').join('') + '</div>' : '';
+    return '<div class="ev ' + lv + (OPEN.has(e.id) ? ' open' : '') + '" data-id="' + esc(e.id) + '">' +
+      '<div class="when"><div class="dow">' + fmt(e.date, { weekday: 'short' }) + '</div>' +
+        '<div class="day">' + fmt(e.date, { month: 'short', day: 'numeric' }) + '</div>' +
+        '<div class="time">' + esc(e.start) + '</div><div class="out">' + out + '</div></div>' +
+      '<div><span class="name">' + esc(e.name) + '</span>' +
+        '<div class="meta"><span class="pill ' + e.group + '">' + esc(groupLabel) + '</span>' +
+          '<span class="pill st ' + e.status + '">' + e.status.toLowerCase() + '</span>' +
+          (e.manager ? '<span>' + esc(e.manager) + '</span>' : '') +
+          (guests ? '<span>' + guests + '</span>' : '') +
+          (e.eventType ? '<span>' + esc(e.eventType) + '</span>' : '') +
+        '</div>' +
+        (e.address ? '<div class="addr">' + esc(e.address) + '</div>' : '') +
+        staffLine(e) +
+        flags + (OPEN.has(e.id) ? '' : '<div class="more">Click for details</div>') + '</div>' +
+      '<div class="money"><div class="tot">' + money(e.total) + '</div>' +
+        (e.lite ? '' : '<div class="bar"><i style="width:' + paidPct.toFixed(0) + '%"></i></div>' +
+        '<div class="owed">' + (e.balance > 0.5 ? '<b>' + money(e.balance) + '</b> owed' : e.balance < -0.5 ? 'overpaid ' + money(-e.balance) : 'paid in full') + '</div>') +
+        (e.discount > 0 ? '<div class="owed">' + money(e.discount) + ' discount (' + e.discountPct + '%)</div>' : '') +
+      '</div>' + (OPEN.has(e.id) ? detail(e) : '') + '</div>';
+  }
+  function detail(base){
+    const got = DETAILS[base.id];
+    if (!got || got.loading) return '<div class="detail"><div class="loadingd">Loading details…</div></div>';
+    if (got.error) return '<div class="detail"><div class="loadingd">' + esc(got.error) + '</div></div>';
+    const e = Object.assign({}, base, got, { flags: base.flags });
+    const sd = iso => iso ? fmt(iso, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    const row = (k, v) => v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : '';
+    const people = '<dl class="kv">' +
+      row('Contact', e.contact) + row('Account', e.account) + row('Sales manager', e.manager) +
+      row('Event manager', (e.staff && e.staff.em) || e.eventManager) + row('Room', e.room) + row('Time', [e.start, e.end].filter(Boolean).join(' to ')) +
+      row('Service', e.serviceType) + row('Event type', e.eventType) +
+      row('Guests', e.guests ? e.guests + (e.guaranteed ? ' (' + e.guaranteed + ' guaranteed)' : e.bucket === 'Jackson offsite' ? ' (not guaranteed)' : '') : '') +
+      row('Final count due', sd(e.finalCountDue)) + row('Address', e.address) +
+      row('Tentative', sd(e.tentativeDate)) + row('Definite', sd(e.definiteDate)) + '</dl>';
+
+    const today = DATA.today;
+    const pays = (e.payments || []).map(p => {
+      const [label, amt, due, state, paidAt] = p;
+      const paid = /paid/i.test(state);
+      const late = !paid && due && due < today;
+      const st = paid ? '<span class="st-paid">paid ' + esc(paidAt) + '</span>'
+        : late ? '<span class="st-late">overdue</span>' : '<span class="st-open">open</span>';
+      return '<tr><td>' + esc(label) + '<br><span style="color:var(--muted);font-size:12px">' + (due ? 'due ' + sd(due) : 'no due date') + '</span></td>' +
+        '<td class="num">' + money(amt) + '<br>' + st + '</td></tr>';
+    }).join('');
+    const money2 = '<table class="pay">' + (pays || '<tr><td style="color:var(--muted)">No payment schedule in Tripleseat</td></tr>') + '</table>' +
+      '<dl class="kv" style="margin-top:10px">' + row('Total', money(e.total)) + row('Paid', money(e.paid)) +
+      row('Still owed', money(Math.max(0, e.balance))) + (e.discount > 0 ? row('Discount', money(e.discount) + ' (' + e.discountPct + '%)') : '') + '</dl>';
+
+    let lastCat = '', items = '';
+    (e.lines || []).forEach(l => {
+      const [cat, desc, qty, price, disc] = l;
+      if (cat !== lastCat) { items += '<div class="cat">' + esc(cat) + '</div>'; lastCat = cat; }
+      const tbd = /\bTBD\b|to be determined|\bsample\b/i.test(desc);
+      const q = qty && price ? qty + ' × ' + money(price) + '<br><b>' + money(qty * price) + '</b>' : price ? '<b>' + money(price) + '</b>' : '';
+      items += '<div class="li' + (tbd ? ' tbd' : '') + '"><span>' + esc(desc) + (disc ? '<br><span class="d">' + money(disc) + ' discount</span>' : '') + '</span><span class="q">' + q + '</span></div>';
+    });
+    if (!items) items = '<div style="color:var(--muted);font-size:13.5px">No line items yet.</div>';
+
+    const seen = {};
+    const docs = '<button class="printev" data-pid="' + esc(e.id) + '">Print this event</button>' +
+      '<div class="docs"><a class="main" href="' + TS_EVENT(e.id) + '" target="_blank" rel="noopener">Open in Tripleseat ↗</a>' +
+      (e.docLinks || []).filter(l => { const k = l[0].toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; })
+        .map(l => '<a href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>').join('') + '</div>';
+    const opsText = esc(e.ops || '').replace(/^.*\b(wine|wines|champagne|sparkling|prosecco|cabernet|pinot|chardonnay|sauvignon|merlot|ros[eé])\b.*$/gim, m => '<mark>' + m + '</mark>');
+    const opsLink = (e.docLinks || []).find(l => /ops/i.test(l[0]));
+    const OF = e.opsFields || {};
+    const ofKeys = Object.keys(OF);
+    const opsGrid = ofKeys.length ? '<dl class="opsf">' + ofKeys.map(k => '<div><dt>' + esc(k) + '</dt><dd>' + esc(OF[k]) + '</dd></div>').join('') + '</dl>' +
+      (opsLink ? '<div class="docs"><a href="' + esc(opsLink[1]) + '" target="_blank" rel="noopener">Open Event/Ops Details ↗</a></div>' : '') : '';
+    const ops = '<div class="ops"><h3>Event / Ops details</h3>' +
+      (opsGrid ? opsGrid : e.ops ? '<pre>' + opsText + '</pre>'
+        : opsLink ? '<div class="docs" style="margin-top:0"><a class="main" href="' + esc(opsLink[1]) + '" target="_blank" rel="noopener">Open Event/Ops Details ↗</a></div>' +
+            '<div style="color:var(--muted);font-size:12.5px;margin-top:6px">Wine selection and ops notes. Opens in Tripleseat, so you need to be logged in.</div>'
+        : '<div style="color:var(--muted);font-size:13.5px">No Event/Ops Details document on this event.</div>') + '</div>';
+    return '<div class="detail">' +
+      '<div><h3>Event</h3>' + people + docs + '</div>' +
+      '<div><h3>Payments</h3>' + money2 + '</div>' +
+      '<div><h3>On the proposal</h3>' + items + '</div>' + ops + '</div>';
+  }
+  const rank = l => l === 'red' ? 0 : l === 'amber' ? 1 : 2;
+
+  /* ---------------- Production printout ---------------- */
+  async function fetchDetail(id){
+    if (DETAILS[id] && !DETAILS[id].loading) return DETAILS[id];
+    try {
+      if (window.PULSE_DEMO_DETAIL) DETAILS[id] = window.PULSE_DEMO_DETAIL[id] || { error: 'not found' };
+      else {
+        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+        DETAILS[id] = await res.json().catch(() => ({ error: 'Could not load details' }));
+      }
+    } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
+    return DETAILS[id];
+  }
+  async function printPack(btn){
+    const evs = lastList.filter(e => !e.pairedVenueId);
+    if (!evs.length) return;
+    // legacy Jackson catering rows carry the menu for some venue events
+    const partners = {};
+    DATA.events.forEach(x => { if (x.pairedVenueId) (partners[x.pairedVenueId] = partners[x.pairedVenueId] || []).push(x); });
+    const ids = [];
+    evs.forEach(e => { ids.push(e.id); (partners[e.id] || []).forEach(x => ids.push(x.id)); });
+    btn.disabled = true;
+    for (let i = 0; i < ids.length; i += 6) {
+      btn.textContent = 'Preparing ' + Math.min(i + 6, ids.length) + ' of ' + ids.length + '…';
+      await Promise.all(ids.slice(i, i + 6).map(fetchDetail));
+    }
+    btn.textContent = 'Print for production'; btn.disabled = false;
+
+    const STAFF_KEYS = /^(event manager|culinary lead|sales on site|bar lead|load out cooler|coat check|final details sent|vendors confirmed|landlord approval|production notes)$/i;
+    const cell = v => !v ? '<b class="open">Open</b>' : NA(v) ? '<span class="na">' + esc(v) + '</span>' : esc(v);
+    const menuHtml = (text) => {
+      if (!text) return '';
+      return text.split(' | ').map(item => '<div class="pk-menu-item">' +
+        item.split(' · ').map(l => l.trim()).filter(Boolean).map((l, i) => i === 0 ? '<b>' + esc(l) + '</b>' : esc(l)).join('<br>') + '</div>').join('');
+    };
+    const bevHtml = d => (d.lines || []).filter(l => /beverage|bar/i.test(l[0] || '')).map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('');
+    const groupName = (GROUPS.find(g => g[0] === group) || [])[1];
+
+    let h = '<div class="pk-head"><h1>Production list</h1><div>' + fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' + fmt(DATA.through, { month: 'short', day: 'numeric' }) +
+      (group !== 'all' ? ' · ' + esc(groupName) : '') + ' · ' + evs.length + ' events · printed ' + new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
+      (DATA.dataPulledAt ? ' · Tripleseat data from ' + esc(DATA.dataPulledAt) : '') + '</div></div>';
+    let lastDay = '';
+    evs.forEach(e => {
+      const d0 = Object.assign({}, e, DETAILS[e.id] && !DETAILS[e.id].error ? DETAILS[e.id] : {});
+      if (e.date !== lastDay) { h += '<h2 class="pk-day">' + fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '</h2>'; lastDay = e.date; }
+      const S = e.staff || {};
+      const where = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket;
+      const count = (e.guests ? e.guests + ' expected' : '') + (e.guaranteed ? (e.guests ? ' · ' : '') + e.guaranteed + ' guaranteed' : '');
+      const staff = [['Event manager', S.em], ['Culinary', S.culinary], ['Sales on site', S.salesOnSite], ['Bar', S.bar], ['Load out cooler', S.cooler],
+        ['Coat check', e.coatCheck || ''], ['Final details sent', e.finalSent ? fmt(e.finalSent, { month: 'short', day: 'numeric' }) : ''],
+        ['Vendors confirmed', e.vendorsConfirmed || ''], ['Landlord approval', e.landlord || '']];
+      const OF = d0.opsFields || {};
+      const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k)).map(k => '<div><dt>' + esc(k) + '</dt><dd>' + esc(OF[k]) + '</dd></div>').join('');
+      let menu = menuHtml(d0.menuText);
+      (partners[e.id] || []).forEach(x => { const pd = DETAILS[x.id] || {}; if (pd.menuText) menu += '<div class="pk-sub">From the Jackson catering event</div>' + menuHtml(pd.menuText); });
+      const bev = bevHtml(d0);
+      const fl = (e.flags || []).filter(isOpsFlag);
+      h += '<section class="pk-ev">' +
+        '<div class="pk-title"><b>' + esc(e.start || '') + (e.end ? '–' + esc(e.end) : '') + '</b> &nbsp;' + esc(e.name) + '</div>' +
+        '<div class="pk-meta">' + esc(where) + (e.room ? ' · ' + esc(e.room) : '') + ' · ' + esc(e.manager || 'no sales manager') + (count ? ' · ' + count : '') + (e.status === 'TENTATIVE' ? ' · TENTATIVE' : '') + (e.eventType ? ' · ' + esc(e.eventType) : '') + '</div>' +
+        (e.address && /^Jackson/.test(e.bucket) ? '<div class="pk-meta">Deliver to: ' + esc(e.address) + '</div>' : '') +
+        (fl.length ? '<div class="pk-flags">' + fl.map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '') +
+        '<h3>Staffing</h3><dl class="pk-grid">' + staff.map(r => '<div><dt>' + r[0] + '</dt><dd>' + (r[0] === 'Event manager' || r[0] === 'Culinary' || r[0] === 'Sales on site' || r[0] === 'Bar' || r[0] === 'Load out cooler' ? cell(r[1]) : (esc(r[1]) || '<span class="na">not set</span>')) + '</dd></div>').join('') + '</dl>' +
+        (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
+        (opsRows ? '<h3>Ops</h3><dl class="pk-grid">' + opsRows + '</dl>' : '') +
+        '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>') +
+        (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '') +
+        (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') +
+        '</section>';
+    });
+    const pack = $('printpack');
+    pack.innerHTML = h;
+    document.body.classList.add('print-pack');
+    const done = () => { document.body.classList.remove('print-pack'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { window.print(); setTimeout(done, 1500); }, 50);
+  }
+
+  /* ---------------- staffing ---------------- */
+  const NA = v => /^(not needed|n\/a|none)$/i.test(String(v || '').trim());
+  const isOpsFlag = f => f.kind === 'ops' || /guaranteed count|final count/i.test(f.text);
+  function staffLine(e){
+    const S = e.staff;
+    if (!S) return '';
+    if (e.pairedVenueId) return '<div class="staff"><span>Staffing is on the venue event</span></div>';
+    const v = (lbl, val, blankText) => '<span>' + lbl + ' ' + (!val ? '<b class="open">' + (blankText || 'Open') + '</b>'
+      : NA(val) ? '<span class="na">' + esc(val) + '</span>' : '<b>' + esc(val) + '</b>') + '</span>';
+    const tasting = e.bucket === 'Tasting';
+    let h = '<div class="staff">' + v('EM', S.em) + v('Culinary', S.culinary) +
+      (tasting ? '' : v('Sales', S.salesOnSite) + v('Bar', S.bar) + v('Cooler', S.cooler) + (e.coatCheck ? v('Coat check', e.coatCheck) : '')) +
+      (tasting ? '' : '<span>Final details ' + (e.finalSent ? '<b>' + fmt(e.finalSent, { month: 'short', day: 'numeric' }) + '</b>' : '<b class="open">not sent</b>') + '</span>') +
+      (/^(yes|true|checked)$/i.test(e.vendorsConfirmed) ? '<span>Vendors <b>confirmed</b></span>' : '') +
+      (e.landlord && !NA(e.landlord) ? v('Landlord', e.landlord) : '') + '</div>';
+    if (e.prodNotes) h += '<div class="pnote">' + esc(e.prodNotes) + '</div>';
+    return h;
+  }
+
+
+
+
+  if (sessionStorage.getItem(KEY) || window.PULSE_DEMO) {
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden'); load(false);
+  }
+})();
+</script>
+</body>
+</html>
