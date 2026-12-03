@@ -186,8 +186,16 @@
   .pk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px;font-size:12.5px;margin:0}
   .pk-grid div{display:flex;gap:6px;border-bottom:1px solid #eee;padding:2px 0} .pk-grid dt{color:#666;min-width:115px} .pk-grid dd{margin:0}
   .pk-grid .open{color:var(--amber)} .na{color:#999}
-  .pk-menu{font-size:12.5px;columns:2;column-gap:20px}
-  .pk-menu-item{break-inside:avoid;margin-bottom:5px}
+  .pk-menu{font-size:12.5px;columns:2;column-gap:22px}
+  .pk-menu-item{break-inside:avoid;margin-bottom:8px}
+  .pk-menu .mt{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+  .pk-menu .mh,.pk-rent .mh{font-weight:650;margin-top:4px}
+  .pk-menu .ml{padding:1px 0}
+  .pk-diet{font-size:12.5px;columns:2;column-gap:22px} .pk-diet .ml{break-inside:avoid;padding:2px 0;border-bottom:1px solid #eee}
+  .pk-rent{font-size:11.5px;columns:3;column-gap:18px;color:#333} .pk-rent .ml{break-inside:avoid}
+  .pk-staffl{font-size:12.5px;columns:2;column-gap:22px} .pk-staffl div{break-inside:avoid;padding:1px 0}
+  .pnote.warn{border-color:#e0c48a;background:#fdf6e7;color:#6b4a00}
+  .pk-ev h3,.pnote.warn{break-after:avoid} .pk-rent .mh{break-after:avoid}
   .pk-sub{font-size:11px;color:#777;font-style:italic;margin:4px 0;column-span:all}
   .pk-flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
   .pnote{font-size:13px;background:#fbfaf7;border:1px solid var(--line);border-radius:7px;padding:5px 10px;margin-top:6px}
@@ -961,6 +969,66 @@
     return rows.length ? '<h3>Contacts</h3><dl class="pk-contacts">' + rows.map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' : '';
   }
 
+  /* ---- Menu cleanup for printing: Tripleseat line text comes through with its line breaks lost ---- */
+  const BOILER = [
+    /Price includes menu[^.]*\./gi, /Please Note:[^.]*\./gi, /Proposal shows sample menu[^.]*\.?/gi,
+    /patron to provide[^.]*\./gi, /Jackson & Company would be more than happy[^.]*\./gi,
+    /synchronized service available for an additional fee/gi, /included in package pricing/gi,
+  ];
+  const DISH_HEAD = /^(first|second|third|fourth) course\b|^choice of entr|^hors d|^dessert|^late night|^stations?\b|^buffet|^passed|^plated|^salad course|^main course|^entr[eé]e/i;
+  function splitLines(t){
+    return String(t || '')
+      .replace(/([a-z]{2,}|[.):])([A-Z][a-z])/g, '$1 · $2')     // "GlasswareChampagne" -> "Glassware · Champagne"
+      .replace(/([a-z]{3,})(\*?\d)/g, '$1 · $2')                // "flutes10 oz" -> "flutes · 10 oz", "Manager*16" -> "Manager · *16"
+      .replace(/(?<![-\d])\s+(?=(?:Tablesettings|Equipment|Linens|China|Stemware|Patron will provide|Staff Uniform|Event Attire|Arrival Times)\b)/g, ' · ')
+      .replace(/\s+(?=\*?\d+\s?-\s?[A-Z])/g, ' · ')               // "Tray Service 1 - Event Manager"
+      .replace(/\)\s+(?=[A-Z])/g, ') · ')                       // a new dish after a (GF, V) tag
+      .replace(/(\d\s?(?:am|pm))\s+(?=[A-Z])/gi, '$1 · ')       // "passed from 6:00pm-7:00pm Vegetable…"
+      .split(/\s*·\s*/).map(s => s.trim()).filter(s => s.length > 1);
+  }
+  function parseMenu(text){
+    const out = { items: [], dietary: [], staff: [], rentals: [], notFinal: false };
+    String(text || '').split(/\s+\|\s+/).forEach(raw => {
+      let t = raw;
+      if (/sample menu|to be determined|TBD/i.test(t)) out.notFinal = true;
+      BOILER.forEach(re => { t = t.replace(re, ' '); });
+      t = t.replace(/\s{2,}/g, ' ').trim();
+      if (!t) return;
+      if (/dietary restriction/i.test(t)) {
+        const body = t.replace(/^.*?dietary restrictions?:?\s*/i, '');
+        // one guest per line: split before "First Last- " or "A and B - "
+        body.split(/(?<=(?:^|\s)[a-z][a-z\/]*|\))(?<!\band)\s+(?=[A-Z][\w'’]+(?:[ -][A-Z][\w'’]+)*(?: and [A-Z][\w'’]+(?:[ -][A-Z][\w'’]+)*)?\s?-\s)/)
+          .forEach(s => { s = s.trim(); if (s) out.dietary.push(s); });
+        return;
+      }
+      if (/EVENT STAFF|staff uniform|^\*?(additional )?(culinary|chef|cook)/i.test(t)) { splitLines(t).forEach(l => out.staff.push(l)); return; }
+      const m = t.match(/^([A-Z0-9][A-Z0-9&'’ ,\/\-()]{3,}?)(?=\s+[A-Z]?[a-z]|\s*$|\s*-\s)/);
+      let title = m ? m[1].trim().replace(/[-,]$/, '').trim() : '';
+      let rest = m ? t.slice(m[0].length) : t;
+      const lines = splitLines(rest).map(l => l.replace(/^Jackson & Company will provide:\s*/i, '')).filter(Boolean);
+      if (/^RENTALS|GLASSWARE|TABLESETTING|LINENS/i.test(title) || /bar glassware|tablesettings/i.test(t)) { out.rentals.push({ title: title || 'Rentals', lines: lines }); return; }
+      if (!title && lines.length) title = '';
+      out.items.push({ title: title, lines: lines });
+    });
+    return out;
+  }
+  function menuBlock(P){
+    return '<div class="pk-menu">' + P.items.map(it => '<div class="pk-menu-item">' +
+      (it.title ? '<div class="mt">' + esc(it.title) + '</div>' : '') +
+      it.lines.map(l => DISH_HEAD.test(l) && l.length < 70 ? '<div class="mh">' + esc(l) + '</div>' : '<div class="ml">' + esc(l) + '</div>').join('') +
+      '</div>').join('') + '</div>';
+  }
+  function rentalsBlock(P){
+    if (!P.rentals.length) return '';
+    return '<h3>Rentals and equipment</h3><div class="pk-rent">' + P.rentals.map(r => r.lines.map(l =>
+      /^(standard bar glassware|tablesettings|linens|equipment|china|stemware)$/i.test(l) ? '<div class="mh">' + esc(l) + '</div>' : '<div class="ml">' + esc(l) + '</div>').join('')).join('') + '</div>';
+  }
+  function dietBlock(P, OF){
+    const rows = Object.keys(OF || {}).filter(k => DIET.test(k)).map(k => '<div class="ml"><b>' + esc(k) + ':</b> ' + esc(OF[k]) + '</div>');
+    P.dietary.forEach(l => rows.push('<div class="ml">' + esc(l) + '</div>'));
+    return rows.length ? '<h3>Dietary and allergies</h3><div class="pk-diet">' + rows.join('') + '</div>' : '';
+  }
+
   async function printPack(btn, team, list){
     team = team || 'all';
     const evs = (list || lastList).filter(e => !e.pairedVenueId);
@@ -979,11 +1047,6 @@
     btn.textContent = label; btn.disabled = false;
 
     const cell = v => !v ? '<b class="open">Open</b>' : NA(v) ? '<span class="na">' + esc(v) + '</span>' : esc(v);
-    const menuHtml = (text) => {
-      if (!text) return '';
-      return text.split(' | ').map(item => '<div class="pk-menu-item">' +
-        item.split(' · ').map(l => l.trim()).filter(Boolean).map((l, i) => i === 0 ? '<b>' + esc(l) + '</b>' : esc(l)).join('<br>') + '</div>').join('');
-    };
     const bevHtml = d => (d.lines || []).filter(l => /beverage|bar/i.test(l[0] || '')).map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('');
     const grid = rows => rows.length ? '<dl class="pk-grid">' + rows.map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>' : '';
     const teamName = (TEAMS.find(t => t[0] === team) || TEAMS[0])[1];
@@ -1002,8 +1065,11 @@
       const where = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket;
       const count = (e.guests ? e.guests + ' expected' : '') + (e.guaranteed ? (e.guests ? ' · ' : '') + e.guaranteed + ' guaranteed' : '');
       const OF = d0.opsFields || {};
-      let menu = menuHtml(d0.menuText);
-      (partners[e.id] || []).forEach(x => { const pd = DETAILS[x.id] || {}; if (pd.menuText) menu += '<div class="pk-sub">From the Jackson catering event</div>' + menuHtml(pd.menuText); });
+      const P = parseMenu([d0.menuText].concat((partners[e.id] || []).map(x => (DETAILS[x.id] || {}).menuText)).filter(Boolean).join(' | '));
+      const menu = P.items.length ? menuBlock(P) : '';
+      const menuSec = '<h3>Menu</h3>' + (P.notFinal ? '<div class="pnote warn">Menu isn\'t final yet: the proposal still says sample menu or to be determined.</div>' : '') +
+        (menu || '<div class="na">No menu on the proposal yet.</div>');
+      const staffList = re => { const l = P.staff.filter(x => !re || re.test(x)); return l.length ? '<div class="pk-staffl">' + l.map(x => '<div>' + (/:$/.test(x) ? esc(x) + ' <b class="open">not set</b>' : esc(x)) + '</div>').join('') + '</div>' : ''; };
       const bev = bevHtml(d0);
       const fl = (e.flags || []).filter(isOpsFlag);
       const when = team === 'all' ? '' : fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · ';
@@ -1018,12 +1084,13 @@
         const staff = [['Event manager', cell(S.em)], ['Culinary', cell(S.culinary)], ['Sales on site', cell(S.salesOnSite)], ['Bar', cell(S.bar)], ['Load out cooler', cell(S.cooler)],
           ['Coat check', esc(e.coatCheck || '') || '<span class="na">not set</span>'], ['Final details sent', e.finalSent ? fmt(e.finalSent, { month: 'short', day: 'numeric' }) : '<span class="na">not set</span>'],
           ['Vendors confirmed', esc(e.vendorsConfirmed || '') || '<span class="na">not set</span>'], ['Landlord approval', esc(e.landlord || '') || '<span class="na">not set</span>']];
-        const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k)).map(k => [k, esc(OF[k])]);
+        const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && !DIET.test(k)).map(k => [k, esc(OF[k])]);
         x += '<h3>Staffing</h3>' + grid(staff) +
           (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
           (opsRows.length ? '<h3>Ops</h3>' + grid(opsRows) : '') +
-          '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>') +
-          (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '');
+          (P.staff.length ? '<h3>Staffing on the contract</h3>' + staffList() : '') +
+          dietBlock(P, OF) + menuSec +
+          (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '') + rentalsBlock(P);
         if (team === 'em') x += contactsHtml(d0) + tasksHtml('em', d0);
       } else {
         const lead = {
@@ -1031,26 +1098,31 @@
           bar: [['Bar lead', S.bar], ['Event manager', S.em]],
           floor: [['Event manager', S.em], ['Coat check', e.coatCheck]],
         }[team].filter(r => r[1] !== undefined).map(r => esc(r[0]) + ': <b>' + (r[1] ? esc(r[1]) : 'Open') + '</b>').join(' &nbsp;·&nbsp; ');
-        const fields = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && !/culinary staff|culinary arrival/i.test(k) && TEAM_FIELDS[team].test(k)).map(k => [k, esc(OF[k])]);
+        const fields = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && !/culinary staff|culinary arrival/i.test(k) && !(team !== 'bar' && DIET.test(k)) && TEAM_FIELDS[team].test(k)).map(k => [k, esc(OF[k])]);
         const diet = Object.keys(OF).filter(k => DIET.test(k));
         // culinary staffing: the Ops fields on venue events, the chef/cook staffing lines on offsite proposals
         let cul = '';
         if (team === 'kitchen') {
           const cs = ofGet(OF, /culinary staff/i), ca = ofGet(OF, /culinary arrival/i);
           const cl = (d0.lines || []).filter(l => /staff|labor/i.test(l[0] || '') && /chef|cook|culinary|kitchen|dish/i.test(l[1] || ''));
-          if (cs || ca || cl.length) cul = '<h3>Culinary staff</h3><div class="pk-menu">' +
-            (ca ? '<div class="pk-menu-item"><b>Arrive ' + esc(ca) + '</b></div>' : '') +
-            (cs ? '<div class="pk-menu-item">' + esc(cs) + '</div>' : '') +
-            cl.map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('') + '</div>';
+          const fromContract = P.staff.filter(x => /culinary|chef|cook|dish|arrival|uniform/i.test(x));
+          if (cs || ca || cl.length || fromContract.length) cul = '<h3>Culinary staff</h3><div class="pk-staffl">' +
+            '<div><b>Arrival: ' + (ca ? esc(ca) + '</b>' : '</b><b class="open">not set</b>') + '</div>' +
+            (cs ? '<div><b>' + esc(cs) + '</b> culinary staff</div>' : '') +
+            fromContract.filter(x => !/^arrival times?:?$/i.test(x)).map(x => '<div>' + esc(x) + '</div>').join('') +
+            cl.filter(l => !fromContract.some(x => x.indexOf(String(l[1]).slice(0, 25)) >= 0)).map(l => '<div>' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('') + '</div>';
           else cul = '<div class="pnote">Culinary staff and arrival time aren\'t on this event yet.</div>';
         }
         x += '<div class="pk-lead">' + lead + '</div>' + cul +
           (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
-          (team !== 'bar' && !diet.length ? '<div class="pnote">No dietary or allergy notes on this event. Ask the Event Manager before service.</div>' : '') +
+          (team !== 'bar' ? (diet.length || P.dietary.length ? dietBlock(P, OF) : '<div class="pnote">No dietary or allergy notes on this event. Ask the Event Manager before service.</div>') : '') +
           (fields.length ? '<h3>' + (team === 'kitchen' ? 'Kitchen notes' : team === 'bar' ? 'Bar notes' : 'Floor notes') + '</h3>' + grid(fields) : '');
-        if (team === 'kitchen') x += '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>');
+        if (team === 'kitchen') x += menuSec;
         if (team === 'bar') x += '<h3>Bar package</h3>' + (bev ? '<div class="pk-menu">' + bev + '</div>' : '<div class="na">No bar items on the proposal.</div>');
-        if (team === 'floor' && menu) x += '<h3>Menu</h3><div class="pk-menu">' + menu + '</div>';
+        if (team === 'floor') {
+          const fs = staffList(/captain|wait|server|steward|uniform|attire|arrival/i);
+          x += (fs ? '<h3>Floor staff on the contract</h3>' + fs : '') + (menu ? menuSec : '') + rentalsBlock(P);
+        }
         x += tasksHtml(team, d0);
       }
       x += (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') + '</section>';
