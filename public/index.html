@@ -233,6 +233,25 @@
   }
   .printev{display:inline-block;margin-top:10px;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:#fff;color:var(--ink)}
   .printev:hover{background:#faf8f4}
+  .prow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .prow .printev{margin-top:0;font-size:12.5px;padding:4px 9px}
+  .prsel{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}
+  .pk-team .pk-ev{break-before:page;border:0;padding:0;break-inside:auto;margin-bottom:0}
+  .pk-team .pk-ev:first-of-type{break-before:auto}
+  .pk-lead{font-size:13px;margin-top:4px} .pk-lead b{font-weight:650}
+  .pk-tasks{font-size:12.5px}
+  .pk-role{font-size:13px;font-weight:700;margin:12px 0 2px;border-bottom:1.5px solid #222;padding-bottom:2px;break-after:avoid}
+  .pk-role span{font-weight:400;color:#666;font-size:12px}
+  .pk-phase{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:#777;margin:7px 0 2px;break-after:avoid}
+  .pk-t{display:grid;grid-template-columns:16px 62px 1fr;gap:6px;padding:3px 0;border-bottom:1px solid #eee;break-inside:avoid}
+  .pk-t .bx{width:11px;height:11px;border:1.5px solid #333;border-radius:2px;margin-top:2px}
+  .pk-t .tm{color:#333;font-weight:650;font-size:12px}
+  .pk-t .d{display:block;color:#666;font-size:11.5px}
+  .pk-t.sub .tx{padding-left:14px}
+  .pk-t .if{display:inline-block;font-size:10.5px;color:#8a5a00;border:1px solid #e0c48a;border-radius:4px;padding:0 4px;margin-right:5px}
+  .pk-sign{margin:12px 0 4px;font-size:12px;display:flex;gap:30px} .pk-sign span{flex:1;border-top:1px solid #333;padding-top:3px}
+  .pk-contacts{font-size:12.5px;margin:0} .pk-contacts div{display:flex;gap:10px;border-bottom:1px solid #eee;padding:2px 0} .pk-contacts dt{min-width:230px;color:#666} .pk-contacts dd{margin:0}
+
 
   footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px}
   footer a{text-decoration:none} footer a:hover{text-decoration:underline}
@@ -305,6 +324,7 @@
   let menuRange = 'r12';
   let openRolesOnly = false;
   let lastList = [];
+  let prTeam = 'all', prScope = 'week';
   const DETAILS = {};
 
   const $ = id => document.getElementById(id);
@@ -415,7 +435,9 @@
       '<label class="tog"><input type="checkbox" id="flagged"' + (flaggedOnly ? ' checked' : '') + '> Flagged only</label>' +
       '<label class="tog"><input type="checkbox" id="openroles"' + (openRolesOnly ? ' checked' : '') + '> No event manager or chef yet</label>' +
       (s.tastings ? '<label class="tog"><input type="checkbox" id="tastings"' + (showTastings ? ' checked' : '') + '> Tastings (' + s.tastings + ')</label>' : '') +
-      '<button class="ghost" id="prodprint">Print for production</button>' +
+      '<select class="prsel" id="prteam">' + TEAMS.map(t => '<option value="' + t[0] + '"' + (prTeam === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('') + '</select>' +
+      '<select class="prsel" id="prscope"><option value="week"' + (prScope === 'week' ? ' selected' : '') + '>Next 7 days</option><option value="all"' + (prScope === 'all' ? ' selected' : '') + '>All shown</option></select>' +
+      '<button class="ghost" id="prodprint">Print</button>' +
       '</div>';
 
     if (searchHits) {
@@ -454,7 +476,17 @@
     }));
     const f = $('flagged'); if (f) f.addEventListener('change', () => { flaggedOnly = f.checked; render(); });
     const orl = $('openroles'); if (orl) orl.addEventListener('change', () => { openRolesOnly = orl.checked; render(); });
-    const pp = $('prodprint'); if (pp) pp.addEventListener('click', () => printPack(pp));
+    const pt = $('prteam'); if (pt) pt.addEventListener('change', () => { prTeam = pt.value; });
+    const ps = $('prscope'); if (ps) ps.addEventListener('change', () => { prScope = ps.value; });
+    const pp = $('prodprint'); if (pp) pp.addEventListener('click', () => {
+      const cut = addDaysISO(DATA.today, 6);
+      printPack(pp, prTeam, lastList.filter(e => prScope === 'all' || e.date <= cut));
+    });
+    document.querySelectorAll('.printteam').forEach(b => b.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const e = DATA.events.find(x => String(x.id) === b.dataset.pid);
+      if (e) printPack(b, b.dataset.team, [e]);
+    }));
     const t = $('tastings'); if (t) t.addEventListener('change', () => { showTastings = t.checked; render(); });
   }
 
@@ -761,7 +793,8 @@
     if (!items) items = '<div style="color:var(--muted);font-size:13.5px">No line items yet.</div>';
 
     const seen = {};
-    const docs = '<button class="printev" data-pid="' + esc(e.id) + '">Print this event</button>' +
+    const docs = '<div class="prow">Print: <button class="printev" data-pid="' + esc(e.id) + '">This card</button>' +
+      TEAMS.slice(1).map(t => '<button class="printev printteam" data-pid="' + esc(e.id) + '" data-team="' + t[0] + '">' + t[2] + '</button>').join('') + '</div>' +
       '<div class="docs"><a class="main" href="' + TS_EVENT(e.id) + '" target="_blank" rel="noopener">Open in Tripleseat ↗</a>' +
       (e.docLinks || []).filter(l => { const k = l[0].toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; })
         .map(l => '<a href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>').join('') + '</div>';
@@ -795,22 +828,153 @@
     } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
     return DETAILS[id];
   }
-  async function printPack(btn){
-    const evs = lastList.filter(e => !e.pairedVenueId);
-    if (!evs.length) return;
+  /* ---------------- Packets: production (everything) and one per team ---------------- */
+  // [key, label in the picker, short label on the event buttons]
+  const TEAMS = [
+    ['all', 'Production (everything)', 'All teams'],
+    ['em', 'Event Manager packet', 'Event Manager'],
+    ['kitchen', 'Kitchen packet', 'Kitchen'],
+    ['bar', 'Bar packet', 'Bar'],
+    ['floor', 'Floor and Houseman packet', 'Floor'],
+  ];
+  // Roles from the Tasks tab of the Day-of Event Checklist (master) that print on each packet, leads first
+  const TEAM_ROLES = {
+    em: ['Event Manager'],
+    kitchen: ['Culinary Lead', 'Cooks', 'Dishwashers'],
+    bar: ['Bar Manager', 'Bartenders', 'Barbacks'],
+    floor: ['Floor Ops', 'Captains', 'Servers', 'Houseman', 'Restroom Attendants'],
+  };
+  // Which ops fields each team sees (matched on the field name, "Ops - " already dropped)
+  const DIET = /diet|allerg|special meal|vegan|vegetarian|halal|kosher|gluten/i;
+  const TEAM_FIELDS = {
+    kitchen: /diet|allerg|special meal|meal|kitchen|food|cake|dessert|tasting|service|cooler|vendor meal|plated|seated|family/i,
+    bar: /bar|wine|cocktail|champagne|toast|pass|lounge|beer|liquor|spirit|glass|signature|drink|beverage/i,
+    floor: /diet|allerg|coat|valet|security|seat|table|linen|chair|outdoor|heater|amenity|rope|stanchion|drape|elevator|candle|fire|room|setup|floor|restroom|ceremony|dance|vendor|load|landlord|parking|signage|toast/i,
+  };
+  const STAFF_KEYS = /^(event manager|culinary lead|sales on site|bar lead|load out cooler|coat check|final details sent|vendors confirmed|landlord approval|production notes)$/i;
+
+  const addDaysISO = (iso, n) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const ofGet = (OF, re) => { const k = Object.keys(OF || {}).find(k => re.test(k)); return k ? String(OF[k]).trim() : null; };
+  const yes = v => /^(yes|y|true|checked|x)$/i.test(String(v || '').trim());
+  const filled = v => v != null && String(v).trim() !== '' && !NA(v) && !/^no$/i.test(String(v).trim());
+
+  // Venue the checklist applies to: 'Astorian', 'Le Tesserae', or null (offsite / no venue checklist)
+  function taskVenue(e){
+    if (e.group === 'astorian') return 'Astorian';
+    if (e.group === 'lt') return 'Le Tesserae';
+    const cf = String(e.cateringFor || '');
+    if (/astorian/i.test(cf)) return 'Astorian';
+    if (/tesserae/i.test(cf)) return 'Le Tesserae';
+    return null;
+  }
+
+  // "Only when" from the Tasks tab. true = show, false = hide, null = field not filled in yet, so print it marked "If ..."
+  function taskApplies(cond, d){
+    if (!cond) return true;
+    const OF = d.opsFields || {}, c = cond.toLowerCase();
+    const type = String(d.eventType || ''), lines = (d.lines || []).map(l => l[1]).join(' ');
+    const field = (re, test) => { const v = ofGet(OF, re); return v == null ? null : test(v); };
+    if (c === 'ceremony' || c === 'room flip') return /ceremony/i.test(type);
+    if (c === 'seated service') return /seated|plated/i.test((d.serviceType || '') + ' ' + (d.menuText || '').slice(0, 200));
+    if (/fire marshal|candle/.test(c)) {
+      const fm = ofGet(OF, /fire marshal/i), cp = ofGet(OF, /candle/i);
+      if (fm == null && cp == null) return null;
+      return yes(fm) || filled(cp);
+    }
+    if (c === 'toast') return field(/champagne toast|toast/i, filled);
+    if (c === 'valet') { const v = ofGet(OF, /valet/i); return filled(v) || /valet/i.test(lines) ? true : v == null ? null : false; }
+    if (c === 'security') { const v = ofGet(OF, /security/i); return filled(v) || /security|guard/i.test(lines) ? true : v == null ? null : false; }
+    if (c === 'bar closes or reopens') return field(/bar close|reopen/i, filled);
+    if (c === 'bar signs') return field(/bar sign/i, yes);
+    if (c === 'client-provided bar items') return field(/bar arrangement/i, filled);
+    if (c === 'passed wine') return field(/passing|passed/i, yes);
+    if (c === 'heaters') return field(/heater/i, yes);
+    if (c === 'pipe and drape') return field(/pipe and drape|drape/i, yes);
+    if (c === 'rope and stanchion') return field(/rope|stanchion/i, yes);
+    if (c.startsWith('outdoor')) return field(/outdoor/i, yes);
+    if (c === 'amenity station') return field(/amenity/i, yes);
+    return null;   // a condition the tool doesn't know yet: print it marked, never drop it
+  }
+
+  function clockAt(start, mins){
+    const m = String(start || '').match(/(\d{1,2}):(\d{2})\s*([ap])/i);
+    if (!m || mins === '' || mins == null || isNaN(Number(mins))) return '';
+    let t = (Number(m[1]) % 12 + (/p/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2]) + Number(mins);
+    t = (t + 1440) % 1440;
+    const h = Math.floor(t / 60), mm = t % 60;
+    return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+  }
+
+  // Tasks tab rows: [id, role, checklist, phase, order, task, detail, minutes, venue, onlyWhen, onIpad]
+  function tasksHtml(team, d){
+    const CL = DATA.checklist;
+    if (!CL || !CL.tasks) return '<h3>Checklist</h3><div class="na">Checklist not loaded. Check that the Director\'s Pulse API has the latest Code.gs.</div>';
+    const venue = taskVenue(d);
+    if (!venue) return '<h3>Checklist</h3><div class="na">Seb\'s day-of checklist covers The Astorian and Le Tesserae. Offsite tasks aren\'t written yet.</div>';
+    const S = d.staff || {};
+    const leadName = { 'Event Manager': S.em, 'Culinary Lead': S.culinary, 'Bar Manager': S.bar };
+    const signs = /^(Event Manager|Bar Manager|Floor Ops|Captains|Culinary Lead|Houseman)$/;
+    let h = '<h3>Checklist</h3><div class="pk-tasks">';
+    TEAM_ROLES[team].forEach(role => {
+      const rows = CL.tasks.filter(t => t[1] === role && (t[8] === 'Both' || !t[8] || t[8] === venue))
+        .map(t => ({ t: t, ok: taskApplies(t[9], d) })).filter(x => x.ok !== false);
+      if (!rows.length) return;
+      const lead = rows.some(x => /^yes$/i.test(x.t[10]));   // line staff (On iPad = No) print task names only, to keep packets short
+      const nm = leadName[role] && !NA(leadName[role]) ? ' <span>· ' + esc(leadName[role]) + '</span>' : '';
+      h += '<div class="pk-role">' + esc(role) + nm + '</div>';
+      ['Before', 'During', 'After'].forEach(cl => {
+        const phases = [];
+        rows.forEach(x => { if (x.t[2] === cl && phases.indexOf(x.t[3]) < 0) phases.push(x.t[3]); });
+        const inCl = [];
+        phases.forEach(ph => rows.filter(x => x.t[2] === cl && x.t[3] === ph)
+          .sort((a, b) => (Number(a.t[4]) || 0) - (Number(b.t[4]) || 0)).forEach(x => inCl.push(x)));
+        let lastPhase = '';
+        inCl.forEach(x => {
+          const t = x.t;
+          if (t[3] !== lastPhase) { h += '<div class="pk-phase">' + esc(cl) + ' · ' + esc(t[3]) + '</div>'; lastPhase = t[3]; }
+          const sub = /^↳/.test(t[5]);
+          h += '<div class="pk-t' + (sub ? ' sub' : '') + '"><span class="bx"></span><span class="tm">' + esc(clockAt(d.start, t[7])) + '</span>' +
+            '<span class="tx">' + (x.ok === null ? '<span class="if">If ' + esc(t[9].toLowerCase()) + '</span>' : '') + esc(t[5]) +
+            (t[6] && lead ? '<span class="d">' + esc(t[6]) + '</span>' : '') + '</span></div>';
+        });
+      });
+      if (signs.test(role)) h += '<div class="pk-sign"><span>' + esc(role) + ' signature</span><span>Time</span></div>';
+    });
+    return h + '</div>';
+  }
+
+  function contactsHtml(d){
+    const CL = DATA.checklist, venue = taskVenue(d);
+    const OF = d.opsFields || {};
+    const rows = [];
+    const dayOf = ofGet(OF, /day-of contact|day of contact|planner/i);
+    if (dayOf) rows.push(['Day-of contact', dayOf]);
+    if (d.contact) rows.push(['Client contact', d.contact]);
+    if (d.manager) rows.push(['Sales manager', d.manager]);
+    ((CL && CL.contacts) || []).forEach(c => {
+      if (!c[2] || /^\(from each event/i.test(c[2])) return;
+      if (c[1] === 'All' || !c[1] || c[1] === venue) rows.push([c[0], c[2]]);
+    });
+    return rows.length ? '<h3>Contacts</h3><dl class="pk-contacts">' + rows.map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>' : '';
+  }
+
+  async function printPack(btn, team, list){
+    team = team || 'all';
+    const evs = (list || lastList).filter(e => !e.pairedVenueId);
+    if (!evs.length) { alertless(btn, 'No events'); return; }
     // legacy Jackson catering rows carry the menu for some venue events
     const partners = {};
     DATA.events.forEach(x => { if (x.pairedVenueId) (partners[x.pairedVenueId] = partners[x.pairedVenueId] || []).push(x); });
     const ids = [];
     evs.forEach(e => { ids.push(e.id); (partners[e.id] || []).forEach(x => ids.push(x.id)); });
+    const label = btn.textContent;
     btn.disabled = true;
     for (let i = 0; i < ids.length; i += 6) {
       btn.textContent = 'Preparing ' + Math.min(i + 6, ids.length) + ' of ' + ids.length + '…';
       await Promise.all(ids.slice(i, i + 6).map(fetchDetail));
     }
-    btn.textContent = 'Print for production'; btn.disabled = false;
+    btn.textContent = label; btn.disabled = false;
 
-    const STAFF_KEYS = /^(event manager|culinary lead|sales on site|bar lead|load out cooler|coat check|final details sent|vendors confirmed|landlord approval|production notes)$/i;
     const cell = v => !v ? '<b class="open">Open</b>' : NA(v) ? '<span class="na">' + esc(v) + '</span>' : esc(v);
     const menuHtml = (text) => {
       if (!text) return '';
@@ -818,47 +982,75 @@
         item.split(' · ').map(l => l.trim()).filter(Boolean).map((l, i) => i === 0 ? '<b>' + esc(l) + '</b>' : esc(l)).join('<br>') + '</div>').join('');
     };
     const bevHtml = d => (d.lines || []).filter(l => /beverage|bar/i.test(l[0] || '')).map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('');
+    const grid = rows => rows.length ? '<dl class="pk-grid">' + rows.map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>' : '';
+    const teamName = (TEAMS.find(t => t[0] === team) || TEAMS[0])[1];
     const groupName = (GROUPS.find(g => g[0] === group) || [])[1];
+    const first = evs[0].date, last = evs[evs.length - 1].date;
+    const range = first === last ? fmt(first, { weekday: 'short', month: 'short', day: 'numeric' }) : fmt(first, { month: 'short', day: 'numeric' }) + ' to ' + fmt(last, { month: 'short', day: 'numeric' });
 
-    let h = '<div class="pk-head"><h1>Production list</h1><div>' + fmt(DATA.today, { month: 'short', day: 'numeric' }) + ' to ' + fmt(DATA.through, { month: 'short', day: 'numeric' }) +
-      (group !== 'all' ? ' · ' + esc(groupName) : '') + ' · ' + evs.length + ' events · printed ' + new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
+    let h = '<div class="pk-head"><h1>' + (team === 'all' ? 'Production list' : esc(teamName)) + '</h1><div>' + range +
+      (group !== 'all' ? ' · ' + esc(groupName) : '') + ' · ' + evs.length + ' event' + (evs.length > 1 ? 's' : '') + ' · printed ' + new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
       (DATA.dataPulledAt ? ' · Tripleseat data from ' + esc(DATA.dataPulledAt) : '') + '</div></div>';
     let lastDay = '';
     evs.forEach(e => {
-      const d0 = Object.assign({}, e, DETAILS[e.id] && !DETAILS[e.id].error ? DETAILS[e.id] : {});
-      if (e.date !== lastDay) { h += '<h2 class="pk-day">' + fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '</h2>'; lastDay = e.date; }
+      const d0 = Object.assign({}, e, DETAILS[e.id] && !DETAILS[e.id].error ? DETAILS[e.id] : {}, { flags: e.flags });
+      if (team === 'all' && e.date !== lastDay) { h += '<h2 class="pk-day">' + fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + '</h2>'; lastDay = e.date; }
       const S = e.staff || {};
       const where = e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket;
       const count = (e.guests ? e.guests + ' expected' : '') + (e.guaranteed ? (e.guests ? ' · ' : '') + e.guaranteed + ' guaranteed' : '');
-      const staff = [['Event manager', S.em], ['Culinary', S.culinary], ['Sales on site', S.salesOnSite], ['Bar', S.bar], ['Load out cooler', S.cooler],
-        ['Coat check', e.coatCheck || ''], ['Final details sent', e.finalSent ? fmt(e.finalSent, { month: 'short', day: 'numeric' }) : ''],
-        ['Vendors confirmed', e.vendorsConfirmed || ''], ['Landlord approval', e.landlord || '']];
       const OF = d0.opsFields || {};
-      const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k)).map(k => '<div><dt>' + esc(k) + '</dt><dd>' + esc(OF[k]) + '</dd></div>').join('');
       let menu = menuHtml(d0.menuText);
       (partners[e.id] || []).forEach(x => { const pd = DETAILS[x.id] || {}; if (pd.menuText) menu += '<div class="pk-sub">From the Jackson catering event</div>' + menuHtml(pd.menuText); });
       const bev = bevHtml(d0);
       const fl = (e.flags || []).filter(isOpsFlag);
-      h += '<section class="pk-ev">' +
-        '<div class="pk-title"><b>' + esc(e.start || '') + (e.end ? '–' + esc(e.end) : '') + '</b> &nbsp;' + esc(e.name) + '</div>' +
-        '<div class="pk-meta">' + esc(where) + (e.room ? ' · ' + esc(e.room) : '') + ' · ' + esc(e.manager || 'no sales manager') + (count ? ' · ' + count : '') + (e.status === 'TENTATIVE' ? ' · TENTATIVE' : '') + (e.eventType ? ' · ' + esc(e.eventType) : '') + '</div>' +
+      const when = team === 'all' ? '' : fmt(e.date, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · ';
+
+      let x = '<section class="pk-ev">' +
+        '<div class="pk-title">' + when + '<b>' + esc(e.start || '') + (e.end ? '–' + esc(e.end) : '') + '</b> &nbsp;' + esc(e.name) + '</div>' +
+        '<div class="pk-meta">' + esc(where) + (e.room ? ' · ' + esc(e.room) : '') + ' · ' + esc(e.manager || 'no sales manager') + (count ? ' · ' + count : '') + (e.status === 'TENTATIVE' ? ' · TENTATIVE' : '') + (e.eventType ? ' · ' + esc(e.eventType) : '') + (d0.serviceType ? ' · ' + esc(d0.serviceType) : '') + '</div>' +
         (e.address && /^Jackson/.test(e.bucket) ? '<div class="pk-meta">Deliver to: ' + esc(e.address) + '</div>' : '') +
-        (fl.length ? '<div class="pk-flags">' + fl.map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '') +
-        '<h3>Staffing</h3><dl class="pk-grid">' + staff.map(r => '<div><dt>' + r[0] + '</dt><dd>' + (r[0] === 'Event manager' || r[0] === 'Culinary' || r[0] === 'Sales on site' || r[0] === 'Bar' || r[0] === 'Load out cooler' ? cell(r[1]) : (esc(r[1]) || '<span class="na">not set</span>')) + '</dd></div>').join('') + '</dl>' +
-        (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
-        (opsRows ? '<h3>Ops</h3><dl class="pk-grid">' + opsRows + '</dl>' : '') +
-        '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>') +
-        (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '') +
-        (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') +
-        '</section>';
+        (fl.length && (team === 'all' || team === 'em') ? '<div class="pk-flags">' + fl.map(f => '<span class="flag ' + f.level + '">' + esc(f.text) + '</span>').join('') + '</div>' : '');
+
+      if (team === 'all' || team === 'em') {
+        const staff = [['Event manager', cell(S.em)], ['Culinary', cell(S.culinary)], ['Sales on site', cell(S.salesOnSite)], ['Bar', cell(S.bar)], ['Load out cooler', cell(S.cooler)],
+          ['Coat check', esc(e.coatCheck || '') || '<span class="na">not set</span>'], ['Final details sent', e.finalSent ? fmt(e.finalSent, { month: 'short', day: 'numeric' }) : '<span class="na">not set</span>'],
+          ['Vendors confirmed', esc(e.vendorsConfirmed || '') || '<span class="na">not set</span>'], ['Landlord approval', esc(e.landlord || '') || '<span class="na">not set</span>']];
+        const opsRows = Object.keys(OF).filter(k => !STAFF_KEYS.test(k)).map(k => [k, esc(OF[k])]);
+        x += '<h3>Staffing</h3>' + grid(staff) +
+          (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
+          (opsRows.length ? '<h3>Ops</h3>' + grid(opsRows) : '') +
+          '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>') +
+          (bev ? '<h3>Bar</h3><div class="pk-menu">' + bev + '</div>' : '');
+        if (team === 'em') x += contactsHtml(d0) + tasksHtml('em', d0);
+      } else {
+        const lead = {
+          kitchen: [['Culinary lead', S.culinary], ['Load out cooler', S.cooler], ['Event manager', S.em]],
+          bar: [['Bar lead', S.bar], ['Event manager', S.em]],
+          floor: [['Event manager', S.em], ['Coat check', e.coatCheck]],
+        }[team].filter(r => r[1] !== undefined).map(r => esc(r[0]) + ': <b>' + (r[1] ? esc(r[1]) : 'Open') + '</b>').join(' &nbsp;·&nbsp; ');
+        const fields = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && TEAM_FIELDS[team].test(k)).map(k => [k, esc(OF[k])]);
+        const diet = Object.keys(OF).filter(k => DIET.test(k));
+        x += '<div class="pk-lead">' + lead + '</div>' +
+          (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
+          (team !== 'bar' && !diet.length ? '<div class="pnote">No dietary or allergy notes on this event. Ask the Event Manager before service.</div>' : '') +
+          (fields.length ? '<h3>' + (team === 'kitchen' ? 'Kitchen notes' : team === 'bar' ? 'Bar notes' : 'Floor notes') + '</h3>' + grid(fields) : '');
+        if (team === 'kitchen') x += '<h3>Menu</h3>' + (menu ? '<div class="pk-menu">' + menu + '</div>' : '<div class="na">No menu on the proposal yet.</div>');
+        if (team === 'bar') x += '<h3>Bar package</h3>' + (bev ? '<div class="pk-menu">' + bev + '</div>' : '<div class="na">No bar items on the proposal.</div>');
+        if (team === 'floor' && menu) x += '<h3>Menu</h3><div class="pk-menu">' + menu + '</div>';
+        x += tasksHtml(team, d0);
+      }
+      x += (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') + '</section>';
+      h += x;
     });
     const pack = $('printpack');
+    pack.className = team === 'all' ? '' : 'pk-team';
     pack.innerHTML = h;
     document.body.classList.add('print-pack');
     const done = () => { document.body.classList.remove('print-pack'); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     setTimeout(() => { window.print(); setTimeout(done, 1500); }, 50);
   }
+  function alertless(btn, msg){ const t = btn.textContent; btn.textContent = msg; setTimeout(() => { btn.textContent = t; }, 1500); }
 
   /* ---------------- staffing ---------------- */
   const NA = v => /^(not needed|n\/a|none)$/i.test(String(v || '').trim());
