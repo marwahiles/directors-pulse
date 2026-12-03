@@ -71,6 +71,8 @@
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
   body.ops-mode .kpis{grid-template-columns:repeat(2,1fr)}
   body.ops-mode footer{display:none}
+  /* until the data says who's logged in, show nothing that only leadership should see */
+  body.role-pending .tab[data-v=money],body.role-pending .tab[data-v=menu],body.role-pending footer{display:none}
   body.ops-mode .tab[data-v=money],body.ops-mode .tab[data-v=menu]{display:none}
   body.ops-mode .ev{grid-template-columns:86px 1fr}
   body.ops-mode .detail{grid-template-columns:1fr 1.4fr}
@@ -277,7 +279,7 @@
   }
 </style>
 </head>
-<body>
+<body class="role-pending">
 
 <div id="login">
   <form class="login-card" id="loginForm">
@@ -360,6 +362,8 @@
 
   function lock(msg){
     sessionStorage.removeItem(KEY);
+    DATA = null; Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
+    document.body.classList.add('role-pending'); document.body.classList.remove('ops-mode');
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
     $('loginErr').textContent = msg || ''; $('pw').value = ''; $('pw').focus();
   }
@@ -398,6 +402,7 @@
 
   function render(){
     document.body.classList.toggle('ops-mode', isOps());
+    document.body.classList.remove('role-pending');
     if (isOps() && view !== 'next') { view = 'next'; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.v === 'next')); }
     if (view === 'money' && !isOps()) return renderMoney();
     if (view === 'menu' && !isOps()) return renderMenu();
