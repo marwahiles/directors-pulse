@@ -849,7 +849,7 @@
   // Which ops fields each team sees (matched on the field name, "Ops - " already dropped)
   const DIET = /diet|allerg|special meal|vegan|vegetarian|halal|kosher|gluten/i;
   const TEAM_FIELDS = {
-    kitchen: /diet|allerg|special meal|meal|kitchen|food|cake|dessert|tasting|service|cooler|vendor meal|plated|seated|family/i,
+    kitchen: /diet|allerg|special meal|meal|kitchen|food|cake|dessert|tasting|service|cooler|vendor meal|plated|seated|family|culinary staff|culinary arrival/i,
     bar: /bar|wine|cocktail|champagne|toast|pass|lounge|beer|liquor|spirit|glass|signature|drink|beverage/i,
     floor: /diet|allerg|coat|valet|security|seat|table|linen|chair|outdoor|heater|amenity|rope|stanchion|drape|elevator|candle|fire|room|setup|floor|restroom|ceremony|dance|vendor|load|landlord|parking|signage|toast/i,
   };
@@ -1030,9 +1030,20 @@
           bar: [['Bar lead', S.bar], ['Event manager', S.em]],
           floor: [['Event manager', S.em], ['Coat check', e.coatCheck]],
         }[team].filter(r => r[1] !== undefined).map(r => esc(r[0]) + ': <b>' + (r[1] ? esc(r[1]) : 'Open') + '</b>').join(' &nbsp;·&nbsp; ');
-        const fields = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && TEAM_FIELDS[team].test(k)).map(k => [k, esc(OF[k])]);
+        const fields = Object.keys(OF).filter(k => !STAFF_KEYS.test(k) && !/culinary staff|culinary arrival/i.test(k) && TEAM_FIELDS[team].test(k)).map(k => [k, esc(OF[k])]);
         const diet = Object.keys(OF).filter(k => DIET.test(k));
-        x += '<div class="pk-lead">' + lead + '</div>' +
+        // culinary staffing: the Ops fields on venue events, the chef/cook staffing lines on offsite proposals
+        let cul = '';
+        if (team === 'kitchen') {
+          const cs = ofGet(OF, /culinary staff/i), ca = ofGet(OF, /culinary arrival/i);
+          const cl = (d0.lines || []).filter(l => /staff|labor/i.test(l[0] || '') && /chef|cook|culinary|kitchen|dish/i.test(l[1] || ''));
+          if (cs || ca || cl.length) cul = '<h3>Culinary staff</h3><div class="pk-menu">' +
+            (ca ? '<div class="pk-menu-item"><b>Arrive ' + esc(ca) + '</b></div>' : '') +
+            (cs ? '<div class="pk-menu-item">' + esc(cs) + '</div>' : '') +
+            cl.map(l => '<div class="pk-menu-item">' + esc(l[1]) + (l[2] ? ' <span class="na">(qty ' + esc(l[2]) + ')</span>' : '') + '</div>').join('') + '</div>';
+          else cul = '<div class="pnote">Culinary staff and arrival time aren\'t on this event yet.</div>';
+        }
+        x += '<div class="pk-lead">' + lead + '</div>' + cul +
           (e.prodNotes ? '<div class="pnote">' + esc(e.prodNotes) + '</div>' : '') +
           (team !== 'bar' && !diet.length ? '<div class="pnote">No dietary or allergy notes on this event. Ask the Event Manager before service.</div>' : '') +
           (fields.length ? '<h3>' + (team === 'kitchen' ? 'Kitchen notes' : team === 'bar' ? 'Bar notes' : 'Floor notes') + '</h3>' + grid(fields) : '');
