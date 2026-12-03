@@ -70,6 +70,7 @@
   /* kpis */
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
   body.ops-mode .kpis{grid-template-columns:repeat(2,1fr)}
+  body.ops-mode footer{display:none}
   body.ops-mode .tab[data-v=money],body.ops-mode .tab[data-v=menu]{display:none}
   body.ops-mode .ev{grid-template-columns:86px 1fr}
   body.ops-mode .detail{grid-template-columns:1fr 1.4fr}
@@ -466,7 +467,7 @@
       if (ev.target.closest('.detail') || ev.target.closest('a')) return;
       const id = el.dataset.id; OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); render();
     }));
-    document.querySelectorAll('.printev').forEach(b => b.addEventListener('click', ev => {
+    document.querySelectorAll('.printev:not(.printteam)').forEach(b => b.addEventListener('click', ev => {   // "This card" only; team buttons have their own handler
       ev.preventDefault(); ev.stopPropagation();
       const card = document.querySelector('.ev[data-id="' + b.dataset.pid + '"]');
       if (!card) return;
