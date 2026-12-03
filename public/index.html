@@ -240,6 +240,8 @@
   .pk-team .pk-ev:first-of-type{break-before:auto}
   .pk-lead{font-size:13px;margin-top:4px} .pk-lead b{font-weight:650}
   .pk-tasks{font-size:12.5px}
+  .pk-clhead{break-before:page;font-size:14px;border-bottom:2px solid #222;padding-bottom:4px;margin-bottom:4px}
+  .pk-team .pk-title{font-size:16px} .pk-team .pk-ev h3{margin-top:12px}
   .pk-role{font-size:13px;font-weight:700;margin:12px 0 2px;border-bottom:1.5px solid #222;padding-bottom:2px;break-after:avoid}
   .pk-role span{font-weight:400;color:#666;font-size:12px}
   .pk-phase{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:#777;margin:7px 0 2px;break-after:avoid}
@@ -914,7 +916,7 @@
     const S = d.staff || {};
     const leadName = { 'Event Manager': S.em, 'Culinary Lead': S.culinary, 'Bar Manager': S.bar };
     const signs = /^(Event Manager|Bar Manager|Floor Ops|Captains|Culinary Lead|Houseman)$/;
-    let h = '<h3>Checklist</h3><div class="pk-tasks">';
+    let h = '<div class="pk-clhead"><b>Checklist</b> · ' + esc(d.name) + ' · ' + fmt(d.date, { weekday: 'short', month: 'short', day: 'numeric' }) + (d.start ? ' · starts ' + esc(d.start) : '') + '</div><div class="pk-tasks">';
     TEAM_ROLES[team].forEach(role => {
       const rows = CL.tasks.filter(t => t[1] === role && (t[8] === 'Both' || !t[8] || t[8] === venue))
         .map(t => ({ t: t, ok: taskApplies(t[9], d) })).filter(x => x.ok !== false);
@@ -1042,13 +1044,22 @@
       x += (DETAILS[e.id] && DETAILS[e.id].error ? '<div class="na">Details could not be loaded for this event.</div>' : '') + '</section>';
       h += x;
     });
-    const pack = $('printpack');
-    pack.className = team === 'all' ? '' : 'pk-team';
-    pack.innerHTML = h;
-    document.body.classList.add('print-pack');
-    const done = () => { document.body.classList.remove('print-pack'); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    setTimeout(() => { window.print(); setTimeout(done, 1500); }, 50);
+    printInFrame(h, team === 'all' ? '' : 'pk-team', (team === 'all' ? 'Production list' : teamName) + ' ' + range);
+  }
+  // Each print builds a brand-new hidden page and prints that, so nothing from the last print can carry over
+  function printInFrame(bodyHtml, cls, title){
+    const old = document.getElementById('printframe'); if (old) old.remove();
+    const f = document.createElement('iframe');
+    f.id = 'printframe';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f);
+    const css = Array.from(document.querySelectorAll('style')).map(x => x.textContent).join('\n');
+    const doc = f.contentWindow.document;
+    doc.open();
+    doc.write('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + css +
+      '\nbody{background:#fff;margin:0}#printpack{display:block!important;padding:0}@page{margin:0.45in}</style></head><body><div id="printpack" class="' + cls + '">' + bodyHtml + '</div></body></html>');
+    doc.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 250);
   }
   function alertless(btn, msg){ const t = btn.textContent; btn.textContent = msg; setTimeout(() => { btn.textContent = t; }, 1500); }
 
