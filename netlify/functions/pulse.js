@@ -51,6 +51,7 @@ function opsPayload(data) {
     generatedAt: data.generatedAt, dataPulledAt: data.dataPulledAt, today: data.today, through: data.through,
     summary: { events: s.events, tastings: s.tastings, byGroup: s.byGroup, red: red, amber: amber },
     events: events,
+    checklist: data.checklist || null,   // Seb's task list for the team packets (no money in it)
     // search rows: [id, name, date, group, bucket, status, manager, total, account, contact] -> total blanked
     search: (data.search || []).map(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], 0, r[8], r[9]]),
   };
