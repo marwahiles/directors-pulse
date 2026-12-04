@@ -126,7 +126,11 @@
   .slackbox{grid-column:1/-1;border:1px solid #d9cfe0;background:#fbf8fd;border-radius:10px;padding:10px 12px;margin-top:6px}
   .slackbox h3{margin:0 0 6px;color:#4a154b}
   .slackbox .msg{font-size:13.5px;padding:4px 0;border-bottom:1px solid #eee4f2} .slackbox .msg b{font-weight:650} .slackbox .msg .t{color:var(--muted);font-size:11.5px;margin-left:6px}
-  .slackbox .msgs{max-height:280px;overflow:auto;margin-bottom:8px}
+  .slackbox .msgs{max-height:280px;overflow:auto;margin:4px 0 8px}
+  .slackbox .sum{background:#fff;border:1px solid #e6dcec;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13.5px}
+  .slackbox .sum .sh{font-weight:700;margin-top:6px;color:#4a154b} .slackbox .sum .sh:first-child{margin-top:0}
+  .slackbox .sum .t,.slackbox .t{color:var(--muted);font-size:11.5px}
+  .slackbox a.slack-all{font-size:12.5px;color:#4a154b}
   .slackbox button,.slackbox a.sbtn{font:inherit;font-size:13px;border:1px solid #4a154b;color:#4a154b;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;text-decoration:none;margin-right:6px}
   .pill.st.TENTATIVE{border-color:#e0a530;color:var(--amber)}
   .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -360,6 +364,16 @@
   }
   let SLACK = null;            // pilot login: { tripleseat event id: {id, name} }
   const SLACKMSG = {};         // channel id -> {messages} | {loading} | {error}
+  const SLACKSUM = {};         // channel id -> {summary, count, at} | {loading} | {error}
+  const SLACKALL = new Set();  // channels showing every message
+  async function slackSummarize(ch, e){
+    SLACKSUM[ch] = { loading: true }; render();
+    try {
+      const r = await slackCall({ slack: 'summary', channel: ch, name: e.name, date: e.date, guests: e.guests || '', guaranteed: e.guaranteed || '', start: e.start || '', end: e.end || '' });
+      SLACKSUM[ch] = Object.assign(r, { at: new Date() });
+    } catch (err) { SLACKSUM[ch] = { error: err.message }; }
+    render();
+  }
   const isPilot = () => !!(DATA && DATA.role === 'pilot');
   async function slackCall(params){
     const res = await fetch('/.netlify/functions/pulse?' + new URLSearchParams(params), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
@@ -389,11 +403,22 @@
     const M = SLACKMSG[ch.id];
     if (!M) setTimeout(() => slackLoad(ch.id), 0);
     const when = ts => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const body = !M || M.loading ? '<div class="na">Loading messages…</div>' : M.error ? '<div class="na">' + esc(M.error) + '</div>'
-      : M.messages.length ? '<div class="msgs">' + M.messages.map(m => '<div class="msg"><b>' + esc(m.who) + '</b><span class="t">' + when(m.ts) + '</span><br>' +
-          esc(m.text).replace(/\n/g, '<br>') + (m.files && m.files.length ? '<br><span class="t">Files: ' + esc(m.files.join(', ')) + '</span>' : '') + '</div>').join('') + '</div>'
-      : '<div class="na">No messages yet.</div>';
-    return '<div class="slackbox"><h3>Slack · #' + esc(ch.name) + '</h3>' + body +
+    const S = SLACKSUM[ch.id];
+    const sumHtml = !S ? '' : S.loading ? '<div class="sum na">Reading the channel…</div>' : S.error ? '<div class="sum na">' + esc(S.error) + '</div>'
+      : '<div class="sum">' + esc(S.summary).split('\n').map(l => /^(Decided|Still open|Put in Tripleseat)\s*:?$/i.test(l.trim()) ? '<div class="sh">' + l.trim() + '</div>' : l.trim() ? '<div>' + l + '</div>' : '').join('') +
+        '<div class="t">Summary of ' + S.count + ' messages · ' + S.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '</div></div>';
+    let body;
+    if (!M || M.loading) body = '<div class="na">Loading messages…</div>';
+    else if (M.error) body = '<div class="na">' + esc(M.error) + '</div>';
+    else if (!M.messages.length) body = '<div class="na">No messages yet.</div>';
+    else {
+      const all = SLACKALL.has(ch.id), list = all ? M.messages : M.messages.slice(-5);
+      body = (M.messages.length > 5 ? '<a href="#" class="slack-all" data-ch="' + esc(ch.id) + '">' + (all ? 'Show only the latest 5' : 'Show all ' + M.messages.length + ' messages') + '</a>' : '') +
+        '<div class="msgs">' + list.map(m => '<div class="msg"><b>' + esc(m.who) + '</b><span class="t">' + when(m.ts) + '</span><br>' +
+          esc(m.text).replace(/\n/g, '<br>') + (m.files && m.files.length ? '<br><span class="t">Files: ' + esc(m.files.join(', ')) + '</span>' : '') + '</div>').join('') + '</div>';
+    }
+    return '<div class="slackbox"><h3>Slack · #' + esc(ch.name) + '</h3>' + sumHtml + body +
+      '<button class="slack-sum" data-ch="' + esc(ch.id) + '" data-id="' + esc(e.id) + '">' + (S && !S.loading && !S.error ? 'Summarize again' : 'Summarize') + '</button>' +
       '<a class="sbtn" href="https://slack.com/app_redirect?channel=' + esc(ch.id) + '" target="_blank" rel="noopener">Open in Slack ↗</a>' +
       '<button class="slack-refresh" data-ch="' + esc(ch.id) + '">Refresh</button></div>';
   }
@@ -417,7 +442,7 @@
 
   async function load(fresh){
     const pw = sessionStorage.getItem(KEY) || '';
-    if (window.PULSE_DEMO) { DATA = window.PULSE_DEMO; return render(); }
+    if (window.PULSE_DEMO) { DATA = window.PULSE_DEMO; render(); if (isPilot()) slackList(); return; }
     const res = await fetch('/.netlify/functions/pulse' + (fresh ? '?fresh=1' : ''), { headers: { 'x-pulse-password': pw } });
     const body = await res.json().catch(() => ({ error: 'Unexpected response' }));
     if (res.status === 401) { lock('Wrong password'); return false; }
@@ -427,7 +452,7 @@
 
   function lock(msg){
     sessionStorage.removeItem(KEY);
-    DATA = null; SLACK = null; Object.keys(SLACKMSG).forEach(k => delete SLACKMSG[k]); Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
+    DATA = null; SLACK = null; Object.keys(SLACKMSG).forEach(k => delete SLACKMSG[k]); Object.keys(SLACKSUM).forEach(k => delete SLACKSUM[k]); Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
     document.body.classList.add('role-pending'); document.body.classList.remove('ops-mode');
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
     $('loginErr').textContent = msg || ''; $('pw').value = ''; $('pw').focus();
@@ -573,6 +598,11 @@
       catch (err) { b.textContent = 'Could not create: ' + err.message; }
     }));
     document.querySelectorAll('.slack-refresh').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); slackLoad(b.dataset.ch, true); }));
+    document.querySelectorAll('.slack-all').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const c = b.dataset.ch; SLACKALL.has(c) ? SLACKALL.delete(c) : SLACKALL.add(c); render(); }));
+    document.querySelectorAll('.slack-sum').forEach(b => b.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const e = mergedEvents().find(x => String(x.id) === b.dataset.id); if (e) slackSummarize(b.dataset.ch, e);
+    }));
     document.querySelectorAll('.printteam').forEach(b => b.addEventListener('click', ev => {
       ev.preventDefault(); ev.stopPropagation();
       const e = mergedEvents().find(x => String(x.id) === b.dataset.pid);
