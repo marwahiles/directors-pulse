@@ -6,6 +6,7 @@
 //   PILOT_PASSWORD                                 (optional) Marwah + Seb test login: everything + Slack
 //   SLACK_BOT_TOKEN                                (optional) xoxb-... from the Events Pulse Slack app
 //   SLACK_INVITE_EMAILS                            (optional) comma list, invited to every channel the tool creates
+//   ANTHROPIC_API_KEY                              (optional) for the Summarize button on a Slack channel
 //
 // Three logins:
 //   DASH_PASSWORD  -> leadership: everything
@@ -104,7 +105,9 @@ async function slackCreate(q) {
   }
   const ch = made.channel;
   await slack('conversations.setPurpose', { channel: ch.id, purpose: 'Events Pulse EP#' + id + ' · ' + String(q.name || '').slice(0, 120) + ' · ' + d }, true);
-  const emails = String(process.env.SLACK_INVITE_EMAILS || '').split(',').map(s => s.trim()).filter(Boolean);
+  // SLACK_INVITE_EMAILS can be separated by commas, semicolons or spaces; SLACK_INVITE_EMAIL_1, _2 ... also work
+  const extra = Object.keys(process.env).filter(k => /^SLACK_INVITE_EMAIL_\d+$/.test(k)).map(k => process.env[k]);
+  const emails = [process.env.SLACK_INVITE_EMAILS || ''].concat(extra).join(' ').split(/[\s,;]+/).map(s => s.trim()).filter(s => s.indexOf('@') > 0);
   const users = [];
   for (const em of emails) {
     try { users.push((await slack('users.lookupByEmail', { email: em })).user.id); } catch (e) { /* not in this workspace yet */ }
@@ -112,9 +115,9 @@ async function slackCreate(q) {
   if (users.length) { try { await slack('conversations.invite', { channel: ch.id, users: users.join(',') }, true); } catch (e) { /* already in */ } }
   return { id: ch.id, name: ch.name };
 }
-async function slackHistory(channel) {
+async function slackHistory(channel, limit) {
   const ch = String(channel || '').replace(/[^A-Z0-9]/gi, '');
-  const j = await slack('conversations.history', { channel: ch, limit: '40' });
+  const j = await slack('conversations.history', { channel: ch, limit: String(limit || 100) });
   const names = {};
   const msgs = [];
   for (const m of (j.messages || [])) {
@@ -130,6 +133,35 @@ async function slackHistory(channel) {
     msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(f => f.name) });
   }
   return { channel: ch, messages: msgs.reverse() };   // oldest first, like Slack
+}
+
+// Claude reads the whole channel and pulls out what matters, checked against what Tripleseat says now
+async function slackSummary(q) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error('ANTHROPIC_API_KEY is not set in Netlify');
+  const h = await slackHistory(q.channel, 400);
+  if (!h.messages.length) return { summary: 'No messages in this channel yet.', count: 0 };
+  const day = ts => new Date(ts).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const transcript = h.messages.map(m => '[' + day(m.ts) + '] ' + m.who + ': ' + m.text + (m.files.length ? ' (files: ' + m.files.join(', ') + ')' : '')).join('\n').slice(-60000);
+  const facts = ['Event: ' + (q.name || ''), 'Date: ' + (q.date || ''), 'Tripleseat guest count: ' + (q.guests || 'not set'),
+    'Tripleseat guaranteed count: ' + (q.guaranteed || 'not set'), 'Tripleseat times: ' + (q.start || '?') + ' to ' + (q.end || '?')].join('\n');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
+      max_tokens: 900,
+      system: 'You summarize an event team\'s Slack channel for a catering and venue company. Be short and specific: names, numbers, times. ' +
+        'No preamble, no em dashes. Use exactly these three headings, each followed by short bullet lines starting with "- ", and "- None" if empty:\n' +
+        'Decided\nStill open\nPut in Tripleseat\n' +
+        'Under "Put in Tripleseat" list anything agreed in chat that changes the event record (guest counts, times, menu, staffing, bar, rentals, vendors), ' +
+        'and flag any number in chat that disagrees with the Tripleseat facts given. Latest message wins when people changed their minds.',
+      messages: [{ role: 'user', content: 'Tripleseat right now:\n' + facts + '\n\nSlack channel, oldest first:\n' + transcript }],
+    }),
+  });
+  const j = await res.json();
+  if (!res.ok) throw new Error('Claude: ' + ((j.error && j.error.message) || res.status));
+  return { summary: (j.content || []).map(c => c.text || '').join('').trim(), count: h.messages.length };
 }
 
 exports.handler = async (event) => {
@@ -157,6 +189,7 @@ exports.handler = async (event) => {
       if (q.slack === 'list') return reply(200, { channels: await slackChannels() });
       if (q.slack === 'create') return reply(200, { channel: await slackCreate(q) });
       if (q.slack === 'history') return reply(200, await slackHistory(q.channel));
+      if (q.slack === 'summary') return reply(200, await slackSummary(q));
       return reply(400, { error: 'Unknown Slack request' });
     } catch (e) { return reply(502, { error: e.message }); }
   }
