@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Director's Pulse</title>
+<title>Events Pulse</title>
 <style>
   :root{
     --bg:#f5f3ee; --card:#ffffff; --ink:#1c1b19; --muted:#6f6b63; --line:#e6e2d9;
@@ -118,6 +118,16 @@
   .pill{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600;color:#fff}
   .pill.astorian{background:var(--ast)} .pill.lt{background:var(--lt)} .pill.jackson-offsite{background:var(--jc)} .pill.jackson-other{background:#8a8f80}
   .pill.st{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
+  .pill.pair{background:transparent;border:1px solid var(--jc);color:var(--jc);font-weight:600}
+  .pill.slk{background:transparent;border:1px solid #4a154b;color:#4a154b;font-weight:600}
+  .split{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .pairbox{grid-column:1/-1;border-top:1px dashed var(--line);margin-top:6px;padding-top:10px}
+  .pairbox>h3{margin:0 0 8px} .pairbox .prow{display:none} .pairbox .detail{padding:0;border:0;background:none;margin:0}
+  .slackbox{grid-column:1/-1;border:1px solid #d9cfe0;background:#fbf8fd;border-radius:10px;padding:10px 12px;margin-top:6px}
+  .slackbox h3{margin:0 0 6px;color:#4a154b}
+  .slackbox .msg{font-size:13.5px;padding:4px 0;border-bottom:1px solid #eee4f2} .slackbox .msg b{font-weight:650} .slackbox .msg .t{color:var(--muted);font-size:11.5px;margin-left:6px}
+  .slackbox .msgs{max-height:280px;overflow:auto;margin-bottom:8px}
+  .slackbox button,.slackbox a.sbtn{font:inherit;font-size:13px;border:1px solid #4a154b;color:#4a154b;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;text-decoration:none;margin-right:6px}
   .pill.st.TENTATIVE{border-color:#e0a530;color:var(--amber)}
   .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .flag{font-size:12.5px;border-radius:6px;padding:2px 8px;font-weight:500}
@@ -283,7 +293,7 @@
 
 <div id="login">
   <form class="login-card" id="loginForm">
-    <h1>Director's Pulse</h1>
+    <h1>Events Pulse</h1>
     <p>Lexington Union</p>
     <input type="password" id="pw" placeholder="Password" autocomplete="current-password" autofocus>
     <button class="btn" type="submit">Open</button>
@@ -332,6 +342,61 @@
   ];
   let DATA = null, group = 'all', flaggedOnly = false, showTastings = false;
   const OPEN = new Set();
+  /* ---- one card per party: a venue event and its same-day Jackson catering event show as one ---- */
+  function mergedEvents(){
+    const part = {};
+    DATA.events.forEach(x => { if (x.pairedVenueId) (part[x.pairedVenueId] = part[x.pairedVenueId] || []).push(x); });
+    return DATA.events.filter(e => !e.pairedVenueId).map(e => {
+      const P = part[e.id];
+      if (!P) return e;
+      const sum = k => (e[k] || 0) + P.reduce((a, x) => a + (x[k] || 0), 0);
+      const disc = sum('discount'), tot = sum('total');
+      return Object.assign({}, e, {
+        partners: P, venueTotal: e.total || 0, total: tot, paid: sum('paid'), balance: sum('balance'),
+        discount: disc, discountPct: disc > 0 && tot > 0 ? Math.round(disc / (tot + disc) * 100) : 0,
+        flags: e.flags.concat(...P.map(x => x.flags.filter(f => !/^Venue is /.test(f.text)).map(f => Object.assign({}, f, { text: 'Catering: ' + f.text })))),
+      });
+    });
+  }
+  let SLACK = null;            // pilot login: { tripleseat event id: {id, name} }
+  const SLACKMSG = {};         // channel id -> {messages} | {loading} | {error}
+  const isPilot = () => !!(DATA && DATA.role === 'pilot');
+  async function slackCall(params){
+    const res = await fetch('/.netlify/functions/pulse?' + new URLSearchParams(params), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+    const j = await res.json().catch(() => ({ error: 'Unexpected response' }));
+    if (!res.ok || j.error) throw new Error(j.error || 'Slack request failed');
+    return j;
+  }
+  async function slackList(){
+    if (!isPilot() || !DATA.slackReady) return;
+    try { SLACK = (await slackCall({ slack: 'list' })).channels || {}; } catch (e) { SLACK = { _error: e.message }; }
+    render();
+  }
+  async function slackLoad(ch, force){
+    if (SLACKMSG[ch] && !force && !SLACKMSG[ch].error) return;
+    SLACKMSG[ch] = { loading: true };
+    try { SLACKMSG[ch] = await slackCall({ slack: 'history', channel: ch }); } catch (e) { SLACKMSG[ch] = { error: e.message }; }
+    render();
+  }
+  function slackBox(e){
+    if (!isPilot()) return '';
+    if (!DATA.slackReady) return '<div class="slackbox"><h3>Slack</h3><div class="na">Add SLACK_BOT_TOKEN in Netlify to turn on the Slack test.</div></div>';
+    if (!SLACK) return '<div class="slackbox"><h3>Slack</h3><div class="na">Checking Slack…</div></div>';
+    if (SLACK._error) return '<div class="slackbox"><h3>Slack</h3><div class="na">' + esc(SLACK._error) + '</div></div>';
+    const ch = SLACK[e.id];
+    if (!ch) return '<div class="slackbox"><h3>Slack</h3><div class="na" style="margin-bottom:8px">No channel for this event yet.</div>' +
+      '<button class="slack-create" data-id="' + esc(e.id) + '">Create Slack channel</button></div>';
+    const M = SLACKMSG[ch.id];
+    if (!M) setTimeout(() => slackLoad(ch.id), 0);
+    const when = ts => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const body = !M || M.loading ? '<div class="na">Loading messages…</div>' : M.error ? '<div class="na">' + esc(M.error) + '</div>'
+      : M.messages.length ? '<div class="msgs">' + M.messages.map(m => '<div class="msg"><b>' + esc(m.who) + '</b><span class="t">' + when(m.ts) + '</span><br>' +
+          esc(m.text).replace(/\n/g, '<br>') + (m.files && m.files.length ? '<br><span class="t">Files: ' + esc(m.files.join(', ')) + '</span>' : '') + '</div>').join('') + '</div>'
+      : '<div class="na">No messages yet.</div>';
+    return '<div class="slackbox"><h3>Slack · #' + esc(ch.name) + '</h3>' + body +
+      '<a class="sbtn" href="https://slack.com/app_redirect?channel=' + esc(ch.id) + '" target="_blank" rel="noopener">Open in Slack ↗</a>' +
+      '<button class="slack-refresh" data-ch="' + esc(ch.id) + '">Refresh</button></div>';
+  }
   let view = 'next';
   let drill = null;
   let menuRange = 'r12';
@@ -357,12 +422,12 @@
     const body = await res.json().catch(() => ({ error: 'Unexpected response' }));
     if (res.status === 401) { lock('Wrong password'); return false; }
     if (!res.ok) { $('body').innerHTML = '<div class="empty">' + esc(body.error || 'Something went wrong') + '</div>'; return true; }
-    DATA = body; render(); return true;
+    DATA = body; render(); if (isPilot()) slackList(); return true;
   }
 
   function lock(msg){
     sessionStorage.removeItem(KEY);
-    DATA = null; Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
+    DATA = null; SLACK = null; Object.keys(SLACKMSG).forEach(k => delete SLACKMSG[k]); Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
     document.body.classList.add('role-pending'); document.body.classList.remove('ops-mode');
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
     $('loginErr').textContent = msg || ''; $('pw').value = ''; $('pw').focus();
@@ -411,7 +476,8 @@
       fmt(DATA.through, { month: 'short', day: 'numeric' }) + ' · definite and tentative events';
     $('pulled').textContent = DATA.dataPulledAt ? 'Tripleseat data from ' + DATA.dataPulledAt : '';
 
-    const visibleAll = DATA.events.filter(e => showTastings || e.bucket !== 'Tasting');
+    const MERGED = mergedEvents();
+    const visibleAll = MERGED.filter(e => showTastings || e.bucket !== 'Tasting');
     const counts = { all: visibleAll.length };
     visibleAll.forEach(e => { counts[e.group] = (counts[e.group] || 0) + 1; });
 
@@ -421,16 +487,17 @@
     const q = $('q').value.trim().toLowerCase();
     let searchHits = null;
     if (q.length >= 2) {
-      const inNext = {}; DATA.events.forEach(e => { inNext[e.id] = e; });
+      const inNext = {}; MERGED.forEach(e => { inNext[e.id] = e; (e.partners || []).forEach(x => { inNext[x.id] = e; }); });
       searchHits = (DATA.search || []).filter(r => [r[1], r[6], r[8], r[9]].join(' ').toLowerCase().indexOf(q) >= 0)
-        .filter(r => group === 'all' || r[3] === group).slice(0, 40)
+        .filter(r => group === 'all' || r[3] === group)
+        .filter((r, i, arr) => !(inNext[r[0]] && inNext[r[0]].id !== r[0] && arr.some(x => x[0] === inNext[r[0]].id))).slice(0, 40)
         .map(r => inNext[r[0]] || { id: r[0], name: r[1], date: r[2], group: r[3], bucket: r[4], status: r[5], manager: r[6],
           total: r[7], account: r[8], contact: r[9], flags: [], lite: true, daysOut: Math.round((d(r[2]) - d(DATA.today)) / 86400000) });
     }
 
     let html = '';
     html += '<div class="kpis">' +
-      kpi('Events', s.events, byGroupNote(s.byGroup), false, 'events') +
+      kpi('Events', s.events - DATA.events.filter(e => e.pairedVenueId && e.bucket !== 'Tasting').length, byGroupNote(s.byGroup), false, 'events') +
       (isOps() ? '' : kpi('Booked revenue', moneyK(s.revenue), 'definite + tentative', false, 'revenue') +
       kpi('Still owed', moneyK(s.owed), s.overdue > 0 ? moneyK(s.overdue) + ' already overdue' : 'nothing overdue', false, 'owed')) +
       kpi('Need attention', s.red, s.amber + ' more to watch', s.red > 0, 'attention') +
@@ -498,9 +565,17 @@
       const cut = addDaysISO(DATA.today, 6);
       printPack(pp, prTeam, lastList.filter(e => prScope === 'all' || e.date <= cut));
     });
+    document.querySelectorAll('.slack-create').forEach(b => b.addEventListener('click', async ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const e = mergedEvents().find(x => String(x.id) === b.dataset.id); if (!e) return;
+      b.disabled = true; b.textContent = 'Creating…';
+      try { const r = await slackCall({ slack: 'create', id: e.id, name: e.name, date: e.date, group: e.group }); SLACK[e.id] = r.channel; render(); }
+      catch (err) { b.textContent = 'Could not create: ' + err.message; }
+    }));
+    document.querySelectorAll('.slack-refresh').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); slackLoad(b.dataset.ch, true); }));
     document.querySelectorAll('.printteam').forEach(b => b.addEventListener('click', ev => {
       ev.preventDefault(); ev.stopPropagation();
-      const e = DATA.events.find(x => String(x.id) === b.dataset.pid);
+      const e = mergedEvents().find(x => String(x.id) === b.dataset.pid);
       if (e) printPack(b, b.dataset.team, [e]);
     }));
     const t = $('tastings'); if (t) t.addEventListener('change', () => { showTastings = t.checked; render(); });
@@ -681,7 +756,7 @@
   // The list behind a KPI on the Next 21 days view
   function drillHtml(){
     if (!drill) return '';
-    const ev = DATA.events.filter(e => e.bucket !== 'Tasting');
+    const ev = mergedEvents().filter(e => e.bucket !== 'Tasting');
     const sd = iso => fmt(iso, { weekday: 'short', month: 'short', day: 'numeric' });
     const row = (e, right) => '<tr class="rowlink" data-open="' + esc(e.id) + '"><td>' + sd(e.date) + '</td><td><b style="font-weight:600">' + esc(e.name) + '</b><br><span style="color:var(--muted);font-size:12px">' +
       esc(e.bucket === 'Jackson → venue' ? 'Jackson → ' + e.cateringFor : e.bucket) + ' · ' + esc(e.manager) + (e.status === 'TENTATIVE' ? ' · tentative' : '') + '</span></td>' + right + '</tr>';
@@ -746,6 +821,7 @@
     const guests = e.guests ? e.guests + ' guests' + (e.guaranteed ? ' · ' + e.guaranteed + ' guaranteed' : '') : '';
     const out = e.daysOut === 0 ? 'today' : e.daysOut === 1 ? 'tomorrow' : 'in ' + e.daysOut + ' days';
     if (OPEN.has(e.id) && !DETAILS[e.id]) setTimeout(() => loadDetail(e.id), 0);
+    if (OPEN.has(e.id)) (e.partners || []).forEach(x => { if (!DETAILS[x.id]) setTimeout(() => loadDetail(x.id), 0); });
     const flags = e.flags.length ? '<div class="flags">' + e.flags
       .slice().sort((a, b) => rank(a.level) - rank(b.level))
       .map(f => '<span class="flag ' + f.level + (isOpsFlag(f) ? ' ops' : '') + '">' + esc(f.text) + '</span>').join('') + '</div>' : '';
@@ -756,6 +832,8 @@
       '<div><span class="name">' + esc(e.name) + '</span>' +
         '<div class="meta"><span class="pill ' + e.group + '">' + esc(groupLabel) + '</span>' +
           '<span class="pill st ' + e.status + '">' + e.status.toLowerCase() + '</span>' +
+          (e.partners ? '<span class="pill pair">+ Jackson catering</span>' : '') +
+          (SLACK && SLACK[e.id] ? '<span class="pill slk">Slack</span>' : '') +
           (e.manager ? '<span>' + esc(e.manager) + '</span>' : '') +
           (guests ? '<span>' + guests + '</span>' : '') +
           (e.eventType ? '<span>' + esc(e.eventType) + '</span>' : '') +
@@ -767,6 +845,7 @@
         (e.lite ? '' : '<div class="bar"><i style="width:' + paidPct.toFixed(0) + '%"></i></div>' +
         '<div class="owed">' + (e.balance > 0.5 ? '<b>' + money(e.balance) + '</b> owed' : e.balance < -0.5 ? 'overpaid ' + money(-e.balance) : 'paid in full') + '</div>') +
         (e.discount > 0 ? '<div class="owed">' + money(e.discount) + ' discount (' + e.discountPct + '%)</div>' : '') +
+        (e.partners ? '<div class="split">Venue ' + money(e.venueTotal) + ' · Catering ' + money(e.total - e.venueTotal) + '</div>' : '') +
       '</div>') + (OPEN.has(e.id) ? detail(e) : '') + '</div>';
   }
   function detail(base){
@@ -828,7 +907,10 @@
     return '<div class="detail">' +
       '<div><h3>Event</h3>' + people + docs + '</div>' +
       (isOps() ? '' : '<div><h3>Payments</h3>' + money2 + '</div>') +
-      '<div><h3>' + (isOps() ? 'Menu and items' : 'On the proposal') + '</h3>' + items + '</div>' + ops + '</div>';
+      '<div><h3>' + (isOps() ? 'Menu and items' : 'On the proposal') + '</h3>' + items + '</div>' + ops +
+      (base.partners || []).map(x => '<div class="pairbox"><h3>Jackson catering for this event · <a href="' + TS_EVENT(x.id) + '" target="_blank" rel="noopener">' + esc(x.name) + ' ↗</a></h3>' +
+        detail(Object.assign({}, x, { partners: null, nested: true })) + '</div>').join('') +
+      (base.nested ? '' : slackBox(base)) + '</div>';
   }
   const rank = l => l === 'red' ? 0 : l === 'amber' ? 1 : 2;
 
@@ -924,7 +1006,7 @@
   // Tasks tab rows: [id, role, checklist, phase, order, task, detail, minutes, venue, onlyWhen, onIpad]
   function tasksHtml(team, d){
     const CL = DATA.checklist;
-    if (!CL || !CL.tasks) return '<h3>Checklist</h3><div class="na">Checklist not loaded. Check that the Director\'s Pulse API has the latest Code.gs.</div>';
+    if (!CL || !CL.tasks) return '<h3>Checklist</h3><div class="na">Checklist not loaded. Check that the Events Pulse API has the latest Code.gs.</div>';
     const venue = taskVenue(d);
     if (!venue) return '<h3>Checklist</h3><div class="na">Seb\'s day-of checklist covers The Astorian and Le Tesserae. Offsite tasks aren\'t written yet.</div>';
     const S = d.staff || {};
