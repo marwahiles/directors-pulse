@@ -115,6 +115,27 @@ async function slackCreate(q) {
   if (users.length) { try { await slack('conversations.invite', { channel: ch.id, users: users.join(',') }, true); } catch (e) { /* already in */ } }
   return { id: ch.id, name: ch.name };
 }
+// What the dashboard and the summary need to know about an attachment
+function fileInfo(f) {
+  const tr = f.transcription && f.transcription.preview && f.transcription.preview.content;
+  const kind = /^image\//.test(f.mimetype || '') ? 'image' : /^(audio|video)\//.test(f.mimetype || '') || f.subtype === 'slack_audio' ? 'audio'
+    : /pdf/.test(f.mimetype || '') ? 'pdf' : 'doc';
+  return { id: f.id, name: f.name || f.title || 'file', kind: kind, mime: f.mimetype || '', size: f.size || 0,
+    link: f.permalink || '', thumb: !!(f.thumb_360 || f.thumb_480), transcript: tr || '', preview: (f.preview || f.plain_text || '').slice(0, 4000) };
+}
+// Download a Slack file with the bot token (Slack files are private), as base64
+async function slackFileBytes(id, thumb) {
+  const token = process.env.SLACK_BOT_TOKEN;
+  const info = (await slack('files.info', { file: String(id).replace(/[^A-Z0-9]/gi, '') })).file;
+  const url = thumb ? (info.thumb_720 || info.thumb_480 || info.thumb_360 || info.url_private) : info.url_private;
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('Could not download ' + info.name);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const mime = thumb && url !== info.url_private ? 'image/' + (/\.png($|\?)/i.test(url) ? 'png' : 'jpeg') : (info.mimetype || 'application/octet-stream');
+  if (/text\/html/.test(res.headers.get('content-type') || '')) throw new Error('Slack sent a login page: add the files:read permission to the Slack app and reinstall it');
+  return { mime: mime, data: buf.toString('base64'), bytes: buf.length, name: info.name };
+}
+
 async function slackHistory(channel, limit) {
   const ch = String(channel || '').replace(/[^A-Z0-9]/gi, '');
   const j = await slack('conversations.history', { channel: ch, limit: String(limit || 100) });
@@ -130,7 +151,7 @@ async function slackHistory(channel, limit) {
       }
       who = names[m.user];
     }
-    msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(f => f.name) });
+    msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(fileInfo) });
   }
   return { channel: ch, messages: msgs.reverse() };   // oldest first, like Slack
 }
@@ -142,7 +163,26 @@ async function slackSummary(q) {
   const h = await slackHistory(q.channel, 400);
   if (!h.messages.length) return { summary: 'No messages in this channel yet.', count: 0 };
   const day = ts => new Date(ts).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const transcript = h.messages.map(m => '[' + day(m.ts) + '] ' + m.who + ': ' + m.text + (m.files.length ? ' (files: ' + m.files.join(', ') + ')' : '')).join('\n').slice(-60000);
+  const att = f => f.kind === 'audio' ? (f.transcript ? '[voice note transcript: ' + f.transcript + ']' : '[voice note ' + f.name + ', no transcript: someone should listen to it]')
+    : f.kind === 'image' ? '[image ' + f.name + ', attached below]'
+    : f.kind === 'pdf' ? '[PDF ' + f.name + ', attached below]'
+    : '[file ' + f.name + (f.preview ? ', preview text: ' + f.preview.slice(0, 1500) : ', no preview text') + ']';
+  const transcript = h.messages.map(m => '[' + day(m.ts) + '] ' + m.who + ': ' + m.text + m.files.map(f => ' ' + att(f)).join('')).join('\n').slice(-60000);
+  // Images and PDFs go to Claude too (newest first, capped so one call stays small)
+  const blocks = [];
+  const files = [].concat(...h.messages.map(m => m.files)).reverse();
+  let imgs = 0, pdfs = 0;
+  for (const f of files) {
+    try {
+      if (f.kind === 'image' && imgs < 4) {
+        const b = await slackFileBytes(f.id, true);
+        if (b.bytes < 3.5e6 && /image\/(jpeg|png|gif|webp)/.test(b.mime)) { blocks.push({ type: 'text', text: 'Image: ' + f.name }, { type: 'image', source: { type: 'base64', media_type: b.mime, data: b.data } }); imgs++; }
+      } else if (f.kind === 'pdf' && pdfs < 1 && f.size < 4e6) {
+        const b = await slackFileBytes(f.id, false);
+        blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b.data }, title: f.name }); pdfs++;
+      }
+    } catch (e) { /* skip a file we can't read; the summary still names it */ }
+  }
   const facts = ['Event: ' + (q.name || ''), 'Date: ' + (q.date || ''), 'Tripleseat guest count: ' + (q.guests || 'not set'),
     'Tripleseat guaranteed count: ' + (q.guaranteed || 'not set'), 'Tripleseat times: ' + (q.start || '?') + ' to ' + (q.end || '?')].join('\n');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -152,11 +192,12 @@ async function slackSummary(q) {
       model: process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
       max_tokens: 900,
       system: 'You summarize an event team\'s Slack channel for a catering and venue company. Be short and specific: names, numbers, times. ' +
-        'No preamble, no em dashes. Use exactly these three headings, each followed by short bullet lines starting with "- ", and "- None" if empty:\n' +
+        'Read any attached images and PDFs (floor plans, notes, menus, load lists, screenshots) and use what they say. ' +
+        'Plain text only: no markdown, no # signs, no bold, no em dashes. Write exactly these three heading lines, each alone on its line, each followed by short lines starting with "- ", and "- None" if empty:\n' +
         'Decided\nStill open\nPut in Tripleseat\n' +
         'Under "Put in Tripleseat" list anything agreed in chat that changes the event record (guest counts, times, menu, staffing, bar, rentals, vendors), ' +
         'and flag any number in chat that disagrees with the Tripleseat facts given. Latest message wins when people changed their minds.',
-      messages: [{ role: 'user', content: 'Tripleseat right now:\n' + facts + '\n\nSlack channel, oldest first:\n' + transcript }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Tripleseat right now:\n' + facts + '\n\nSlack channel, oldest first:\n' + transcript }].concat(blocks) }],
     }),
   });
   const j = await res.json();
@@ -190,6 +231,7 @@ exports.handler = async (event) => {
       if (q.slack === 'create') return reply(200, { channel: await slackCreate(q) });
       if (q.slack === 'history') return reply(200, await slackHistory(q.channel));
       if (q.slack === 'summary') return reply(200, await slackSummary(q));
+      if (q.slack === 'file') { const b = await slackFileBytes(q.file, q.thumb === '1'); if (b.bytes > 5e6) throw new Error('File too big to show here, open it in Slack'); return reply(200, b); }
       return reply(400, { error: 'Unknown Slack request' });
     } catch (e) { return reply(502, { error: e.message }); }
   }
