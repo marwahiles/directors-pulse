@@ -126,11 +126,13 @@
   .slackbox{grid-column:1/-1;border:1px solid #d9cfe0;background:#fbf8fd;border-radius:10px;padding:10px 12px;margin-top:6px}
   .slackbox h3{margin:0 0 6px;color:#4a154b}
   .slackbox .msg{font-size:13.5px;padding:4px 0;border-bottom:1px solid #eee4f2} .slackbox .msg b{font-weight:650} .slackbox .msg .t{color:var(--muted);font-size:11.5px;margin-left:6px}
-  .slackbox .msgs{max-height:280px;overflow:auto;margin:4px 0 8px}
+  .slackbox .msgs{max-height:420px;overflow:auto;margin:4px 0 8px}
   .slackbox .sum{background:#fff;border:1px solid #e6dcec;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13.5px}
   .slackbox .sum .sh{font-weight:700;margin-top:6px;color:#4a154b} .slackbox .sum .sh:first-child{margin-top:0}
   .slackbox .sum .t,.slackbox .t{color:var(--muted);font-size:11.5px}
   .slackbox a.slack-all{font-size:12.5px;color:#4a154b}
+  .slackbox .att{margin-top:4px} .slackbox .att img{max-width:240px;max-height:180px;border-radius:6px;border:1px solid #e6dcec;display:block}
+  .slackbox .att a{color:#4a154b} .slackbox .att .tr{font-size:13px;color:#444;font-style:italic;margin-top:2px}
   .slackbox button,.slackbox a.sbtn{font:inherit;font-size:13px;border:1px solid #4a154b;color:#4a154b;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;text-decoration:none;margin-right:6px}
   .pill.st.TENTATIVE{border-color:#e0a530;color:var(--amber)}
   .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -366,6 +368,27 @@
   const SLACKMSG = {};         // channel id -> {messages} | {loading} | {error}
   const SLACKSUM = {};         // channel id -> {summary, count, at} | {loading} | {error}
   const SLACKALL = new Set();  // channels showing every message
+  const SLACKIMG = {};  // file id -> data url | 'loading' | 'error'
+  async function slackThumb(id){
+    if (SLACKIMG[id]) return;
+    SLACKIMG[id] = 'loading';
+    try { const b = await slackCall({ slack: 'file', file: id, thumb: '1' }); SLACKIMG[id] = 'data:' + b.mime + ';base64,' + b.data; }
+    catch (e) { SLACKIMG[id] = 'error'; }
+    render();
+  }
+  function fileHtml(f){
+    if (typeof f === 'string') f = { name: f, kind: 'doc' };   // older format
+    const open = f.link ? '<a href="' + esc(f.link) + '" target="_blank" rel="noopener">' + esc(f.name) + ' ↗</a>' : esc(f.name);
+    if (f.kind === 'image') {
+      if (!SLACKIMG[f.id] && f.id) setTimeout(() => slackThumb(f.id), 0);
+      const src = SLACKIMG[f.id];
+      return '<div class="att">' + (src && src.indexOf('data:') === 0 ? '<a href="' + esc(f.link || '#') + '" target="_blank" rel="noopener"><img src="' + src + '" alt="' + esc(f.name) + '"></a>'
+        : '<span class="t">' + (src === 'error' ? 'Image: ' + open : 'Loading image…') + '</span>') + '</div>';
+    }
+    if (f.kind === 'audio') return '<div class="att"><span class="t">Voice note: ' + open + '</span>' +
+      (f.transcript ? '<div class="tr">"' + esc(f.transcript) + '"</div>' : '<span class="t"> · no transcript, listen in Slack</span>') + '</div>';
+    return '<div class="att"><span class="t">' + (f.kind === 'pdf' ? 'PDF: ' : 'File: ') + open + '</span></div>';
+  }
   async function slackSummarize(ch, e){
     SLACKSUM[ch] = { loading: true }; render();
     try {
@@ -405,7 +428,7 @@
     const when = ts => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const S = SLACKSUM[ch.id];
     const sumHtml = !S ? '' : S.loading ? '<div class="sum na">Reading the channel…</div>' : S.error ? '<div class="sum na">' + esc(S.error) + '</div>'
-      : '<div class="sum">' + esc(S.summary).split('\n').map(l => /^(Decided|Still open|Put in Tripleseat)\s*:?$/i.test(l.trim()) ? '<div class="sh">' + l.trim() + '</div>' : l.trim() ? '<div>' + l + '</div>' : '').join('') +
+      : '<div class="sum">' + esc(S.summary.replace(/^#+\s*/gm, '').replace(/\*\*/g, '')).split('\n').map(l => /^(Decided|Still open|Put in Tripleseat)\s*:?$/i.test(l.trim()) ? '<div class="sh">' + l.trim() + '</div>' : l.trim() ? '<div>' + l + '</div>' : '').join('') +
         '<div class="t">Summary of ' + S.count + ' messages · ' + S.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '</div></div>';
     let body;
     if (!M || M.loading) body = '<div class="na">Loading messages…</div>';
@@ -415,7 +438,7 @@
       const all = SLACKALL.has(ch.id), list = all ? M.messages : M.messages.slice(-5);
       body = (M.messages.length > 5 ? '<a href="#" class="slack-all" data-ch="' + esc(ch.id) + '">' + (all ? 'Show only the latest 5' : 'Show all ' + M.messages.length + ' messages') + '</a>' : '') +
         '<div class="msgs">' + list.map(m => '<div class="msg"><b>' + esc(m.who) + '</b><span class="t">' + when(m.ts) + '</span><br>' +
-          esc(m.text).replace(/\n/g, '<br>') + (m.files && m.files.length ? '<br><span class="t">Files: ' + esc(m.files.join(', ')) + '</span>' : '') + '</div>').join('') + '</div>';
+          esc(m.text).replace(/\n/g, '<br>') + (m.files || []).map(fileHtml).join('') + '</div>').join('') + '</div>';
     }
     return '<div class="slackbox"><h3>Slack · #' + esc(ch.name) + '</h3>' + sumHtml + body +
       '<button class="slack-sum" data-ch="' + esc(ch.id) + '" data-id="' + esc(e.id) + '">' + (S && !S.loading && !S.error ? 'Summarize again' : 'Summarize') + '</button>' +
