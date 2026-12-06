@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Events Pulse">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex, nofollow">
 <title>Events Pulse</title>
 <style>
@@ -27,6 +35,9 @@
   button{font:inherit;cursor:pointer}
   .btn{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:600;width:100%;margin-top:12px}
   .err{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+  .login-card .wordmark{display:block;width:210px;max-width:100%;height:auto;margin:0 0 6px}
+  .remember{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin-top:12px;min-height:40px;cursor:pointer}
+  .remember input{width:18px;height:18px;margin:0}
 
   /* header */
   header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
@@ -293,15 +304,51 @@
     .pd-row{grid-template-columns:70px 1fr 90px}
     .pd-row .mgr{display:none}
   }
+
+  /* ---------- phone ---------- */
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .ev > div,.detail > div,.kpis > div{min-width:0}
+  .name,.meta,.addr,.staff,.flags,.kv dd,.pk-menu,.slackbox .msg,.pnote,.pay td{overflow-wrap:anywhere}
+  @media (max-width:600px){
+    .wrap{padding:14px 12px 48px}
+    header{gap:10px;margin-bottom:14px}
+    header > div{min-width:0;max-width:100%}
+    .tabs{gap:16px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{font-size:19px;white-space:nowrap;min-height:40px}
+    .hdr-right{width:100%;display:flex;flex-wrap:wrap;gap:8px}
+    .hdr-right #q{flex:1 1 100%;min-height:42px;font-size:16px}
+    .hdr-right #pulled{flex:1 1 100%;font-size:12px}
+    .hdr-right .ghost{flex:1;min-height:42px}
+    .kpis{grid-template-columns:1fr 1fr!important;gap:8px}
+    .filters{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:4px}
+    .filters::-webkit-scrollbar{display:none}
+    .filters > *{flex:0 0 auto;white-space:nowrap}
+    .filters .spacer{display:none}
+    .chip,.ghost,.prsel,.tog,.printev{min-height:40px}
+    .ev{grid-template-columns:62px 1fr!important;gap:10px;padding:12px}
+    .ev .money{grid-column:1/-1;text-align:left;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+    .ev .money .bar{flex:1 1 100%;order:3}
+    .detail{grid-template-columns:1fr!important;padding:12px}
+    .kv{grid-template-columns:104px 1fr!important}
+    .pay,.pay td{font-size:13px}
+    .drill,.drill table,.sec{max-width:100%}
+    .drill,.sec{overflow-x:auto}
+    .pastdue .pd-row{grid-template-columns:52px 1fr auto!important}
+    .pastdue .pd-row .mgr{display:none}
+    .slackbox .att img{max-width:100%}
+    footer{flex-wrap:wrap}
+  }
 </style>
 </head>
 <body class="role-pending">
 
 <div id="login">
   <form class="login-card" id="loginForm">
-    <h1>Events Pulse</h1>
+    <img class="wordmark" src="/icons/wordmark.png" alt="Events Pulse">
     <p>Lexington Union</p>
     <input type="password" id="pw" placeholder="Password" autocomplete="current-password" autofocus>
+    <label class="remember"><input type="checkbox" id="remember"> Remember me on this device for 30 days</label>
     <button class="btn" type="submit">Open</button>
     <div class="err" id="loginErr"></div>
   </form>
@@ -317,7 +364,7 @@
       <input id="q" type="search" placeholder="Find any upcoming event…" autocomplete="off">
       <span id="pulled"></span>
       <button class="ghost" id="refresh">Refresh</button>
-      <button class="ghost" id="logout">Lock</button>
+      <button class="ghost" id="logout">Log out</button>
     </div>
   </header>
 
@@ -337,7 +384,12 @@
 
 <script>
 (function(){
-  const KEY = 'pulse_pw';
+  const KEY = 'pulse_pw';                 // old: password kept in the tab (cleared on every lock now)
+  const TOKEN = 'events_pulse_token';     // new: a signed login token, never the password
+  const getToken = () => { try { return localStorage.getItem(TOKEN) || sessionStorage.getItem(TOKEN) || ''; } catch (e) { return ''; } };
+  const authHeaders = () => ({ 'x-pulse-token': getToken() });
+  function clearLogin(){ try { localStorage.removeItem(TOKEN); sessionStorage.removeItem(TOKEN); sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch (e) {} }
+  const OFFLINE = 'No connection. Check your signal, then tap Refresh.';
   const TS_EVENT = id => 'https://theastorian.tripleseat.com/events/' + encodeURIComponent(id);
   const GROUPS = [
     ['all', 'All'],
@@ -399,7 +451,8 @@
   }
   const isPilot = () => !!(DATA && DATA.role === 'pilot');
   async function slackCall(params){
-    const res = await fetch('/.netlify/functions/pulse?' + new URLSearchParams(params), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+    const res = await fetch('/.netlify/functions/pulse?' + new URLSearchParams(params), { headers: authHeaders() });
+    if (res.status === 401) { lock('Please log in again'); throw new Error('Please log in again'); }
     const j = await res.json().catch(() => ({ error: 'Unexpected response' }));
     if (!res.ok || j.error) throw new Error(j.error || 'Slack request failed');
     return j;
@@ -464,17 +517,18 @@
   const level = ev => ev.flags.some(f => f.level === 'red') ? 'red' : ev.flags.some(f => f.level === 'amber') ? 'amber' : '';
 
   async function load(fresh){
-    const pw = sessionStorage.getItem(KEY) || '';
     if (window.PULSE_DEMO) { DATA = window.PULSE_DEMO; render(); if (isPilot()) slackList(); return; }
-    const res = await fetch('/.netlify/functions/pulse' + (fresh ? '?fresh=1' : ''), { headers: { 'x-pulse-password': pw } });
+    let res;
+    try { res = await fetch('/.netlify/functions/pulse' + (fresh ? '?fresh=1' : ''), { headers: authHeaders() }); }
+    catch (err) { $('body').innerHTML = '<div class="empty">' + OFFLINE + '</div>'; return true; }   // no signal: stay logged in
     const body = await res.json().catch(() => ({ error: 'Unexpected response' }));
-    if (res.status === 401) { lock('Wrong password'); return false; }
+    if (res.status === 401) { lock(body.error || 'Please log in again'); return false; }
     if (!res.ok) { $('body').innerHTML = '<div class="empty">' + esc(body.error || 'Something went wrong') + '</div>'; return true; }
     DATA = body; render(); if (isPilot()) slackList(); return true;
   }
 
   function lock(msg){
-    sessionStorage.removeItem(KEY);
+    clearLogin();
     DATA = null; SLACK = null; Object.keys(SLACKMSG).forEach(k => delete SLACKMSG[k]); Object.keys(SLACKSUM).forEach(k => delete SLACKSUM[k]); Object.keys(DETAILS).forEach(k => delete DETAILS[k]);   // nothing from the last login carries over
     document.body.classList.add('role-pending'); document.body.classList.remove('ops-mode');
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
@@ -483,8 +537,17 @@
 
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();
-    sessionStorage.setItem(KEY, $('pw').value);
+    const remember = $('remember').checked;
     $('loginErr').textContent = '';
+    let res, body;
+    try {
+      res = await fetch('/.netlify/functions/pulse?login=1' + (remember ? '&remember=1' : ''), { headers: { 'x-pulse-password': $('pw').value } });
+      body = await res.json().catch(() => ({}));
+    } catch (err) { $('loginErr').textContent = OFFLINE; return; }
+    $('pw').value = '';                                   // the password is never stored
+    if (!res.ok || !body.token) { $('loginErr').textContent = body.error || 'Wrong password'; $('pw').focus(); return; }
+    clearLogin();
+    try { (remember ? localStorage : sessionStorage).setItem(TOKEN, body.token); } catch (e) {}
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     await load(false);
   });
@@ -500,10 +563,11 @@
     try {
       if (window.PULSE_DEMO_DETAIL) DETAILS[id] = window.PULSE_DEMO_DETAIL[id] || { error: 'not found' };
       else {
-        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: authHeaders() });
+        if (res.status === 401) { lock('Please log in again'); return; }
         DETAILS[id] = await res.json().catch(() => ({ error: 'Could not load details' }));
       }
-    } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
+    } catch (err) { DETAILS[id] = { error: navigator.onLine === false ? OFFLINE : 'Could not load details' }; }
     render();
   }
 
@@ -973,10 +1037,11 @@
     try {
       if (window.PULSE_DEMO_DETAIL) DETAILS[id] = window.PULSE_DEMO_DETAIL[id] || { error: 'not found' };
       else {
-        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: { 'x-pulse-password': sessionStorage.getItem(KEY) || '' } });
+        const res = await fetch('/.netlify/functions/pulse?id=' + encodeURIComponent(id), { headers: authHeaders() });
+        if (res.status === 401) { lock('Please log in again'); return; }
         DETAILS[id] = await res.json().catch(() => ({ error: 'Could not load details' }));
       }
-    } catch (err) { DETAILS[id] = { error: 'Could not load details' }; }
+    } catch (err) { DETAILS[id] = { error: navigator.onLine === false ? OFFLINE : 'Could not load details' }; }
     return DETAILS[id];
   }
   /* ---------------- Packets: production (everything) and one per team ---------------- */
@@ -1309,7 +1374,9 @@
 
 
 
-  if (sessionStorage.getItem(KEY) || window.PULSE_DEMO) {
+  try { sessionStorage.removeItem(KEY); } catch (e) {}     // drop any password left from the old login
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (getToken() || window.PULSE_DEMO) {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); load(false);
   }
 })();

@@ -8,6 +8,10 @@
 //   SLACK_INVITE_EMAILS                            (optional) comma list, invited to every channel the tool creates
 //   ANTHROPIC_API_KEY                              (optional) for the Summarize button on a Slack channel
 //
+// Login: the password is sent once (?login=1) and swapped for a signed token, so no device stores a password.
+// Tokens are role.expiryMs.signature, signed with PULSE_API_KEY + that role's password: changing a password
+// in Netlify logs out every device that used the old one. 30 days with remember me, 12 hours without.
+//
 // Three logins:
 //   DASH_PASSWORD  -> leadership: everything
 //   OPS_PASSWORD   -> ops team: every dollar amount, payment, discount, Money tab and Menu tab removed HERE, on the server
@@ -205,23 +209,49 @@ async function slackSummary(q) {
   return { summary: (j.content || []).map(c => c.text || '').join('').trim(), count: h.messages.length };
 }
 
+// ---------- login tokens ----------
+const ROLES = ['admin', 'pilot', 'ops'];
+const rolePassword = role => ({ admin: process.env.DASH_PASSWORD, pilot: process.env.PILOT_PASSWORD, ops: process.env.OPS_PASSWORD })[role] || '';
+function sign(payload, role) {
+  return crypto.createHmac('sha256', process.env.PULSE_API_KEY + '|' + rolePassword(role)).update(payload).digest('base64url');
+}
+function makeToken(role, exp) {
+  const payload = role + '.' + Math.round(exp);
+  return payload + '.' + sign(payload, role);
+}
+function checkToken(tok) {
+  const parts = String(tok).split('.');
+  if (parts.length !== 3) return '';
+  const role = ROLES.indexOf(parts[0]) >= 0 ? parts[0] : '';
+  if (!role || !rolePassword(role) || !(Number(parts[1]) > Date.now())) return '';   // a role whose password isn't set has no valid tokens
+  return same(parts[2], sign(parts[0] + '.' + parts[1], role)) ? role : '';
+}
+function roleForPassword(pw) {
+  // compare against every password so timing doesn't reveal which one matched
+  const hits = ROLES.map(r => !!rolePassword(r) && same(pw, rolePassword(r)));
+  const i = hits.indexOf(true);
+  return i >= 0 ? ROLES[i] : '';
+}
+
 exports.handler = async (event) => {
-  const { DASH_PASSWORD, OPS_PASSWORD, PILOT_PASSWORD, PULSE_API_URL, PULSE_API_KEY } = process.env;
+  const { DASH_PASSWORD, PULSE_API_URL, PULSE_API_KEY } = process.env;
   if (!DASH_PASSWORD || !PULSE_API_URL || !PULSE_API_KEY) {
     return reply(500, { error: 'Site is missing its settings. Check the Netlify environment variables.' });
   }
 
+  const q = event.queryStringParameters || {};
   const pw = event.headers['x-pulse-password'] || '';
-  let role = null;
-  if (same(pw, DASH_PASSWORD)) role = 'admin';
-  else if (PILOT_PASSWORD && same(pw, PILOT_PASSWORD)) role = 'pilot';
-  else if (OPS_PASSWORD && same(pw, OPS_PASSWORD)) role = 'ops';
+  const tok = event.headers['x-pulse-token'] || '';
+  // a password still works on every call, so nothing breaks while devices switch over to tokens
+  const role = pw ? roleForPassword(pw) : tok ? checkToken(tok) : '';
   if (!role) {
     await new Promise(r => setTimeout(r, 400)); // slow down guessing
-    return reply(401, { error: 'Wrong password' });
+    return reply(401, { error: pw ? 'Wrong password' : 'Please log in again' });
   }
-
-  const q = event.queryStringParameters || {};
+  if (q.login === '1') {
+    const days = q.remember === '1' ? 30 : 0.5;
+    return reply(200, { token: makeToken(role, Date.now() + days * 864e5), role: role });
+  }
 
   // Slack calls: pilot login only
   if (q.slack) {
