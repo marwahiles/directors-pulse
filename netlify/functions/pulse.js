@@ -15,7 +15,7 @@
 // Three logins:
 //   DASH_PASSWORD  -> leadership: everything
 //   OPS_PASSWORD   -> ops team: every dollar amount, payment, discount, Money tab and Menu tab removed HERE, on the server
-//   PILOT_PASSWORD -> leadership view + the Slack test (event channels and their messages)
+//   PILOT_PASSWORD -> leadership view (Slack is now on every login; ops can read and summarize but not create channels)
 
 const crypto = require('crypto');
 
@@ -155,9 +155,15 @@ async function slackHistory(channel, limit) {
       }
       who = names[m.user];
     }
-    msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(fileInfo) });
+    msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(fileInfo), bot: !!m.bot_id });
   }
-  return { channel: ch, messages: msgs.reverse() };   // oldest first, like Slack
+  msgs.reverse();   // oldest first, like Slack
+  // The latest "Events Pulse summary" the bot posted is the shared summary every login sees
+  const isSum = m => m.bot && /^Events Pulse summary/.test(m.text);
+  const sums = msgs.filter(isSum);
+  const last = sums[sums.length - 1];
+  return { channel: ch, messages: msgs.filter(m => !isSum(m)),
+    summary: last ? { text: last.text.replace(/^Events Pulse summary[^\n]*\n/, ''), ts: last.ts, head: last.text.split('\n')[0] } : null };
 }
 
 // Claude reads the whole channel and pulls out what matters, checked against what Tripleseat says now
@@ -206,7 +212,12 @@ async function slackSummary(q) {
   });
   const j = await res.json();
   if (!res.ok) throw new Error('Claude: ' + ((j.error && j.error.message) || res.status));
-  return { summary: (j.content || []).map(c => c.text || '').join('').trim(), count: h.messages.length };
+  const summary = (j.content || []).map(c => c.text || '').join('').trim().replace(/^#+\s*/gm, '').replace(/\*\*/g, '');
+  const when = new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // Post it into the event's channel so every login and every device sees the same summary
+  try { await slack('chat.postMessage', { channel: h.channel, text: 'Events Pulse summary · ' + when + ' · ' + h.messages.length + (h.messages.length === 1 ? ' message' : ' messages') + (q.by ? ' · asked by ' + String(q.by).slice(0, 40) : '') + '\n' + summary, unfurl_links: false }, true); }
+  catch (e) { /* the summary still shows on this screen */ }
+  return { summary: summary, count: h.messages.length };
 }
 
 // ---------- login tokens ----------
@@ -255,7 +266,7 @@ exports.handler = async (event) => {
 
   // Slack calls: pilot login only
   if (q.slack) {
-    if (role !== 'pilot') return reply(403, { error: 'Slack is only on the pilot login' });
+    if (q.slack === 'create' && role === 'ops') return reply(403, { error: 'Ask Marwah or Seb to create the channel' });
     try {
       if (q.slack === 'list') return reply(200, { channels: await slackChannels() });
       if (q.slack === 'create') return reply(200, { channel: await slackCreate(q) });
@@ -278,9 +289,11 @@ exports.handler = async (event) => {
     }
     const data = JSON.parse(text);
     if (data.error) return reply(502, { error: 'Data source said: ' + data.error });
-    if (role === 'ops') return reply(200, opsPayload(data));
-    if (role === 'pilot') { data.role = 'pilot'; data.slackReady = !!process.env.SLACK_BOT_TOKEN; return reply(200, data); }
-    return reply(200, text);
+    const slackReady = !!process.env.SLACK_BOT_TOKEN;
+    if (role === 'ops') return reply(200, Object.assign(opsPayload(data), q.id ? {} : { slackReady: slackReady }));
+    if (q.id) return reply(200, text);
+    data.role = role; data.slackReady = slackReady;
+    return reply(200, data);
   } catch (e) {
     return reply(502, { error: 'Could not reach the data: ' + e.message });
   }
