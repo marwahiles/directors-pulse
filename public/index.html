@@ -445,11 +445,14 @@
     SLACKSUM[ch] = { loading: true }; render();
     try {
       const r = await slackCall({ slack: 'summary', channel: ch, name: e.name, date: e.date, guests: e.guests || '', guaranteed: e.guaranteed || '', start: e.start || '', end: e.end || '' });
-      SLACKSUM[ch] = Object.assign(r, { at: new Date() });
+      delete SLACKSUM[ch];
+      await slackLoad(ch, true);          // the bot posted it to the channel: show that shared copy
+      return;
     } catch (err) { SLACKSUM[ch] = { error: err.message }; }
     render();
   }
-  const isPilot = () => !!(DATA && DATA.role === 'pilot');
+  const isPilot = () => !!(DATA && DATA.slackReady);          // Slack is on for every login once the bot token is set
+  const canCreate = () => !!(DATA && DATA.role !== 'ops');
   async function slackCall(params){
     const res = await fetch('/.netlify/functions/pulse?' + new URLSearchParams(params), { headers: authHeaders() });
     if (res.status === 401) { lock('Please log in again'); throw new Error('Please log in again'); }
@@ -458,7 +461,7 @@
     return j;
   }
   async function slackList(){
-    if (!isPilot() || !DATA.slackReady) return;
+    if (!isPilot()) return;
     try { SLACK = (await slackCall({ slack: 'list' })).channels || {}; } catch (e) { SLACK = { _error: e.message }; }
     render();
   }
@@ -470,19 +473,19 @@
   }
   function slackBox(e){
     if (!isPilot()) return '';
-    if (!DATA.slackReady) return '<div class="slackbox"><h3>Slack</h3><div class="na">Add SLACK_BOT_TOKEN in Netlify to turn on the Slack test.</div></div>';
     if (!SLACK) return '<div class="slackbox"><h3>Slack</h3><div class="na">Checking Slack…</div></div>';
     if (SLACK._error) return '<div class="slackbox"><h3>Slack</h3><div class="na">' + esc(SLACK._error) + '</div></div>';
     const ch = SLACK[e.id];
     if (!ch) return '<div class="slackbox"><h3>Slack</h3><div class="na" style="margin-bottom:8px">No channel for this event yet.</div>' +
-      '<button class="slack-create" data-id="' + esc(e.id) + '">Create Slack channel</button></div>';
+      (canCreate() ? '<button class="slack-create" data-id="' + esc(e.id) + '">Create Slack channel</button>' : '') + '</div>';
     const M = SLACKMSG[ch.id];
     if (!M) setTimeout(() => slackLoad(ch.id), 0);
     const when = ts => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const S = SLACKSUM[ch.id];
+    const shared = M && M.summary ? { summary: M.summary.text, head: M.summary.head } : null;
+    const S = SLACKSUM[ch.id] && (SLACKSUM[ch.id].loading || SLACKSUM[ch.id].error) ? SLACKSUM[ch.id] : shared;
     const sumHtml = !S ? '' : S.loading ? '<div class="sum na">Reading the channel…</div>' : S.error ? '<div class="sum na">' + esc(S.error) + '</div>'
       : '<div class="sum">' + esc(S.summary.replace(/^#+\s*/gm, '').replace(/\*\*/g, '')).split('\n').map(l => /^(Decided|Still open|Put in Tripleseat)\s*:?$/i.test(l.trim()) ? '<div class="sh">' + l.trim() + '</div>' : l.trim() ? '<div>' + l + '</div>' : '').join('') +
-        '<div class="t">Summary of ' + S.count + ' messages · ' + S.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '</div></div>';
+        '<div class="t">' + esc(S.head || '').replace(/^Events Pulse summary · /, 'Summary · ') + '</div></div>';
     let body;
     if (!M || M.loading) body = '<div class="na">Loading messages…</div>';
     else if (M.error) body = '<div class="na">' + esc(M.error) + '</div>';
