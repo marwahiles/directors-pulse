@@ -155,15 +155,23 @@ async function slackHistory(channel, limit) {
       }
       who = names[m.user];
     }
-    msgs.push({ who: who, ts: Number(m.ts) * 1000, text: m.text || '', files: (m.files || []).map(fileInfo), bot: !!m.bot_id });
+    msgs.push({ who: who, ts: Number(m.ts) * 1000, raw: m.ts, at: Number((m.edited && m.edited.ts) || m.ts) * 1000, text: m.text || '', files: (m.files || []).map(fileInfo), bot: !!m.bot_id });
   }
   msgs.reverse();   // oldest first, like Slack
   // The latest "Events Pulse summary" the bot posted is the shared summary every login sees
   const isSum = m => m.bot && /^Events Pulse summary/.test(m.text);
   const sums = msgs.filter(isSum);
-  const last = sums[sums.length - 1];
-  return { channel: ch, messages: msgs.filter(m => !isSum(m)),
-    summary: last ? { text: last.text.replace(/^Events Pulse summary[^\n]*\n/, ''), ts: last.ts, head: last.text.split('\n')[0] } : null };
+  let last = sums[sums.length - 1];
+  if (!last) {
+    // Older than the messages we fetched: the summary is pinned, so look there (needs pins:read; skipped if not granted)
+    try {
+      const p = (await slack('pins.list', { channel: ch })).items || [];
+      const pm = p.map(i => i.message).filter(x => x && x.bot_id && /^Events Pulse summary/.test(x.text || ''))[0];
+      if (pm) last = { text: pm.text, ts: Number(pm.ts) * 1000, raw: pm.ts, at: Number((pm.edited && pm.edited.ts) || pm.ts) * 1000 };
+    } catch (e) { /* no pins permission yet */ }
+  }
+  return { channel: ch, messages: msgs.filter(m => !isSum(m)), extraSummaries: sums.slice(0, -1).map(m => m.raw),
+    summary: last ? { text: last.text.replace(/^Events Pulse summary[^\n]*\n/, ''), ts: last.ts, raw: last.raw, at: last.at, head: last.text.split('\n')[0] } : null };
 }
 
 // Claude reads the whole channel and pulls out what matters, checked against what Tripleseat says now
@@ -172,6 +180,8 @@ async function slackSummary(q) {
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set in Netlify');
   const h = await slackHistory(q.channel, 400);
   if (!h.messages.length) return { summary: 'No messages in this channel yet.', count: 0 };
+  // Nothing new since the last summary: keep it, don't spend a Claude call or touch the channel
+  if (h.summary && !h.messages.some(m => !m.bot && m.ts > h.summary.at)) return { summary: h.summary.text, count: h.messages.length, unchanged: true };
   const day = ts => new Date(ts).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const att = f => f.kind === 'audio' ? (f.transcript ? '[voice note transcript: ' + f.transcript + ']' : '[voice note ' + f.name + ', no transcript: someone should listen to it]')
     : f.kind === 'image' ? '[image ' + f.name + ', attached below]'
@@ -214,9 +224,19 @@ async function slackSummary(q) {
   if (!res.ok) throw new Error('Claude: ' + ((j.error && j.error.message) || res.status));
   const summary = (j.content || []).map(c => c.text || '').join('').trim().replace(/^#+\s*/gm, '').replace(/\*\*/g, '');
   const when = new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  // Post it into the event's channel so every login and every device sees the same summary
-  try { await slack('chat.postMessage', { channel: h.channel, text: 'Events Pulse summary · ' + when + ' · ' + h.messages.length + (h.messages.length === 1 ? ' message' : ' messages') + (q.by ? ' · asked by ' + String(q.by).slice(0, 40) : '') + '\n' + summary, unfurl_links: false }, true); }
-  catch (e) { /* the summary still shows on this screen */ }
+  // One summary per channel: the first one is posted and pinned, every later one edits that same message.
+  // So the chat never fills up with summaries, and Slack users find it under the channel's pins.
+  const text = 'Events Pulse summary · ' + when + ' · ' + h.messages.length + (h.messages.length === 1 ? ' message' : ' messages') + (q.by ? ' · asked by ' + String(q.by).slice(0, 40) : '') + '\n' + summary;
+  let keep = h.summary && h.summary.raw;
+  try {
+    if (keep) await slack('chat.update', { channel: h.channel, ts: keep, text: text }, true);
+    else {
+      keep = (await slack('chat.postMessage', { channel: h.channel, text: text, unfurl_links: false }, true)).ts;
+      try { await slack('pins.add', { channel: h.channel, timestamp: keep }, true); } catch (e) { /* needs pins:write */ }
+    }
+  } catch (e) { /* the summary still shows on this screen */ }
+  // Clean up the extra summary posts made before this change
+  for (const ts of (h.extraSummaries || [])) { if (ts !== keep) { try { await slack('chat.delete', { channel: h.channel, ts: ts }, true); } catch (e) {} } }
   return { summary: summary, count: h.messages.length };
 }
 
