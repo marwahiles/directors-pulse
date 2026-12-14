@@ -419,6 +419,7 @@
   let SLACK = null;            // pilot login: { tripleseat event id: {id, name} }
   const SLACKMSG = {};         // channel id -> {messages} | {loading} | {error}
   const SLACKSUM = {};         // channel id -> {summary, count, at} | {loading} | {error}
+  const SLACKNOTE = {};        // channel id -> a short note under the summary
   const SLACKALL = new Set();  // channels showing every message
   const SLACKIMG = {};  // file id -> data url | 'loading' | 'error'
   async function slackThumb(id){
@@ -446,6 +447,7 @@
     try {
       const r = await slackCall({ slack: 'summary', channel: ch, name: e.name, date: e.date, guests: e.guests || '', guaranteed: e.guaranteed || '', start: e.start || '', end: e.end || '' });
       delete SLACKSUM[ch];
+      if (r.unchanged) SLACKNOTE[ch] = 'No new messages since this summary, so it stays as is.'; else delete SLACKNOTE[ch];
       await slackLoad(ch, true);          // the bot posted it to the channel: show that shared copy
       return;
     } catch (err) { SLACKSUM[ch] = { error: err.message }; }
@@ -485,7 +487,7 @@
     const S = SLACKSUM[ch.id] && (SLACKSUM[ch.id].loading || SLACKSUM[ch.id].error) ? SLACKSUM[ch.id] : shared;
     const sumHtml = !S ? '' : S.loading ? '<div class="sum na">Reading the channel…</div>' : S.error ? '<div class="sum na">' + esc(S.error) + '</div>'
       : '<div class="sum">' + esc(S.summary.replace(/^#+\s*/gm, '').replace(/\*\*/g, '')).split('\n').map(l => /^(Decided|Still open|Put in Tripleseat)\s*:?$/i.test(l.trim()) ? '<div class="sh">' + l.trim() + '</div>' : l.trim() ? '<div>' + l + '</div>' : '').join('') +
-        '<div class="t">' + esc(S.head || '').replace(/^Events Pulse summary · /, 'Summary · ') + '</div></div>';
+        '<div class="t">' + esc(S.head || '').replace(/^Events Pulse summary · /, 'Summary · ') + (SLACKNOTE[ch.id] ? ' · ' + esc(SLACKNOTE[ch.id]) : '') + '</div></div>';
     let body;
     if (!M || M.loading) body = '<div class="na">Loading messages…</div>';
     else if (M.error) body = '<div class="na">' + esc(M.error) + '</div>';
