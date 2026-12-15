@@ -442,6 +442,13 @@
       (f.transcript ? '<div class="tr">"' + esc(f.transcript) + '"</div>' : '<span class="t"> · no transcript, listen in Slack</span>') + '</div>';
     return '<div class="att"><span class="t">' + (f.kind === 'pdf' ? 'PDF: ' : 'File: ') + open + '</span></div>';
   }
+  // "6:00 PM" + "11:00 PM" -> "6–11 PM"; "5:30 PM" + "12:00 AM" -> "5:30 PM–12 AM"
+  function timeRange(a, b){
+    const p = t => { const m = String(t || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?$/); return m ? { t: m[1] + (m[2] && m[2] !== '00' ? ':' + m[2] : ''), ap: m[3].toUpperCase() + 'M' } : null; };
+    const x = p(a), y = p(b);
+    if (!x || !y) return [a, b].filter(Boolean).join('–');
+    return x.ap === y.ap ? x.t + '–' + y.t + ' ' + y.ap : x.t + ' ' + x.ap + '–' + y.t + ' ' + y.ap;
+  }
   async function slackSummarize(ch, e){
     SLACKSUM[ch] = { loading: true }; render();
     try {
@@ -950,7 +957,7 @@
     return '<div class="ev ' + lv + (OPEN.has(e.id) ? ' open' : '') + '" data-id="' + esc(e.id) + '">' +
       '<div class="when"><div class="dow">' + fmt(e.date, { weekday: 'short' }) + '</div>' +
         '<div class="day">' + fmt(e.date, { month: 'short', day: 'numeric' }) + '</div>' +
-        '<div class="time">' + esc(e.start) + '</div><div class="out">' + out + '</div></div>' +
+        '<div class="time">' + esc(timeRange(e.start, e.end)) + '</div><div class="out">' + out + '</div></div>' +
       '<div><span class="name">' + esc(e.name) + '</span>' +
         '<div class="meta"><span class="pill ' + e.group + '">' + esc(groupLabel) + '</span>' +
           '<span class="pill st ' + e.status + '">' + e.status.toLowerCase() + '</span>' +
